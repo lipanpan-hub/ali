@@ -860,8 +860,14 @@ export class BktManager {
     })
   }
 
-  // 应用过滤器后, 构造可直接交给 uploadSingle 的上传项列表
-  // name 以本地文件夹名开头 (如 photos/sub/a.txt), 使云端保留整个目录层级
+  /**
+   * 构造待上传列表, 流程:
+   * 1. 扫描本地目录得到全部文件的相对路径 (applyBindingFilters 内完成扫描)
+   * 2. 应用 include/exclude 过滤器, 筛选出允许上传的文件
+   * 3. 为每个文件拼接最终对象名: 本地文件夹名/相对路径
+   *    (如 local_dir=photos, 文件 sub/a.txt -> "photos/sub/a.txt"),
+   *    使云端按此层级保存, 可直接交给 uploadSingle 上传
+   */
   private resolveBindingUploads(binding: OssBktBinding): Array<{filePath: string; name: string}> {
     const relFiles = this.applyBindingFilters(binding)
     const dirName = basename(binding.local_dir)
@@ -889,8 +895,17 @@ export class BktManager {
   }
 
   /**
-   * 交互式选择一个绑定关系, 将本地目录中过滤后的文件同步上传到 OSS。
-   * 上传前拉取云端对象做增量比对, 内容未变化的文件跳过, 避免重复上传。
+   * 同步绑定关系到 OSS, 整体流程:
+   * 1. 交互式选择一个绑定关系 (本地目录 <-> 目标桶)
+   * 2. 校验本地目录仍然存在
+   * 3. 扫描本地目录并应用 include/exclude 过滤器, 得到待上传列表
+   *    (对象名以本地文件夹名为前缀, 云端保留整个目录层级)
+   * 4. 拉取云端全部对象建立索引 (name -> etag + size)
+   * 5. 逐个文件做增量比对:
+   *    - 云端不存在 -> 上传
+   *    - etag 为普通 MD5 -> 比对本地文件 MD5, 一致则跳过
+   *    - etag 为分片格式 (形如 xxxx-N) -> 退化为按文件大小比对
+   * 6. 汇总输出 上传/跳过/总数 统计
    */
   async syncBinding(): Promise<void> {
     if (!this.client || !this.profile) return
