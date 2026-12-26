@@ -2,7 +2,7 @@ import * as inquirer from '@inquirer/prompts'
 import {Command, Flags} from '@oclif/core'
 import Fuse from 'fuse.js'
 
-import {ConfigManager} from '../../lib/config/config.js'
+import {ToolConfigManager} from '../../lib/config/index.js'
 import {NlsFileTransManager} from '../../lib/nls/nls.js'
 
 export default class NlsTrans extends Command {
@@ -39,7 +39,7 @@ export default class NlsTrans extends Command {
 
   // #region 采集 AppKey (flag 优先, 否则从配置模糊选择或新增)
   private async resolveAppKey(fromFlag?: string): Promise<string> {
-    const configManager = new ConfigManager(ConfigManager.resolveConfigPath())
+    const configManager = ToolConfigManager.fromConfigDir(this.config.configDir)
     const appKeys = configManager.getCurrentProfile()?.nls_app_keys ?? []
 
     let appKey: string

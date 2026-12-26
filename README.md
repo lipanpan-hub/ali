@@ -81,34 +81,29 @@ ali bkt list
 
 配置文件由 CLI 自动管理,路径遵循各平台的用户配置目录约定:
 
-- Windows:`%LOCALAPPDATA%\ali\config.json`(例如 `C:\Users\<用户名>\AppData\Local\ali\config.json`)
-- macOS / Linux:`~/.config/ali/config.json`(若设置了 `XDG_CONFIG_HOME` 则以其为准)
+- Windows:`%LOCALAPPDATA%\ali\config.yml`(例如 `C:\Users\<用户名>\AppData\Local\ali\config.yml`)
+- macOS / Linux:`~/.config/ali/config.yml`(若设置了 `XDG_CONFIG_HOME` 则以其为准)
 
-不确定时直接运行 `ali config list`,输出的第一行就是当前使用的配置文件路径。
+首次运行时自动生成一份包含 `default` 档案的 `config.yml`(AccessKey 为空,凭据通过 `ali config set` 填写)。不确定路径时直接运行 `ali config list`,输出的第一行就是当前使用的配置文件路径。
 
 ### 结构说明
 
-配置文件采用 `current` + `profiles` 的结构,`current` 指向当前生效的配置名称:
+配置文件为 YAML 格式,采用 `current` + `profiles` 的结构,`current` 指向当前生效的配置名称:
 
-```json
-{
-  "current": "default",
-  "profiles": [
-    {
-      "name": "default",
-      "access_key_id": "LTAI********",
-      "access_key_secret": "********",
-      "region_id": "cn-shenzhen",
-      "site": "china",
-      "mode": "AK",
-      "language": "en",
-      "output_format": "json",
-      "nls_app_keys": [],
-      "tingwu_app_keys": [],
-      "oss_bkt_binding": []
-    }
-  ]
-}
+```yaml
+current: default
+profiles:
+  - name: default
+    access_key_id: LTAI********
+    access_key_secret: '********'
+    region_id: cn-shenzhen
+    site: china
+    mode: AK
+    language: en
+    output_format: json
+    nls_app_keys: []
+    tingwu_app_keys: []
+    oss_bkt_binding: []
 ```
 
 字段含义:
@@ -283,18 +278,12 @@ ali autocomplete bash    # 或 zsh / powershell
 
 # 日志
 
-CLI 使用 pino 输出日志,配置文件与 `config.json` 同目录,名为 `logger.json`,首次运行时自动生成默认配置。可调整的开关包括:
+CLI 使用 pino 输出日志,日志配置与 `config.yml` 同目录,名为 `logger.json`,首次运行时自动生成默认配置。可调整的开关包括:
 
 - `console`:控制台输出,支持开关、着色与日志级别
-- `file`:按天(或按小时)滚动写入配置目录下的 `logs` 子目录,`retainedFileCount` 控制保留份数
+- `file`:按天(或按小时)滚动写入配置目录下的 `logs` 子目录,一般日志为 `app.*.log`,报错日志为 `error.*.log`,`retainedFileCount` 控制保留份数
 - `mongodb`:可选的 MongoDB 落库,默认关闭
-- `childLoggerLevels`:以正则匹配日志 scope 来分模块设置级别,未命中的 scope 默认静默
-
-临时排查问题时可通过环境变量覆盖所有通道的级别:
-
-```powershell
-$env:SPIDER_LOG_LEVEL = "debug"; ali bkt binding sync
-```
+- `childLoggerLevels`:以正则匹配日志 scope 来分模块设置级别,按顺序首个命中生效,未命中的 scope 默认静默
 
 # 注意事项
 

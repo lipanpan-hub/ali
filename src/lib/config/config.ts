@@ -1,30 +1,40 @@
-import * as fs from 'node:fs'
-import {dirname, join} from 'node:path'
+import {join} from 'node:path'
 
-import type {Config, Profile} from './types.js'
+import type {Profile} from './types.js'
 
-export class ConfigManager {
-  // 进程级单例: 存放 oclif init hook 注入的 this.config.configDir
+import {ConfigManager} from './config-manager.js'
+
+/**
+ * 本项目专属配置管理器。
+ *
+ * 继承通用 {@link ConfigManager} 复用 YAML 读写与多档案编排能力(门面模式),
+ * 并实现模板方法 createDefaultProfile 提供本项目的默认档案。
+ */
+export class ToolConfigManager extends ConfigManager<Profile> {
+  // 进程级默认配置目录: 由 oclif init hook 注入, 供拿不到 Command.this.config 的 lib 模块使用
   private static configDir: string | undefined
-  private configPath: string
 
-  constructor(configPath: string) {
-    this.configPath = configPath
+  /**
+   * 基于配置目录构造管理器, 自动拼接 config.yml 文件名。
+   *
+   * @param configDir - 配置目录(通常为 oclif 的 this.config.configDir)
+   */
+  static fromConfigDir(configDir: string): ToolConfigManager {
+    return new ToolConfigManager(join(configDir, 'config.yml'))
   }
 
-  // #region 配置目录单例(由 oclif init hook 在命令执行前注入一次)
   /**
-   * 基于注入的 oclif 配置目录, 解析出配置文件 (config.json) 的完整路径。
+   * 基于 init hook 注入的默认配置目录构造管理器, 供 lib 模块读取配置。
    *
-   * @returns 配置文件绝对路径
+   * @returns 配置管理器实例
    * @throws 当配置目录尚未通过 setConfigDir 注入时抛出
    */
-  static resolveConfigPath(): string {
-    if (!ConfigManager.configDir) {
+  static resolve(): ToolConfigManager {
+    if (!ToolConfigManager.configDir) {
       throw new Error('配置目录尚未初始化, 请确认 oclif init hook 已执行')
     }
 
-    return join(ConfigManager.configDir, 'config.json')
+    return ToolConfigManager.fromConfigDir(ToolConfigManager.configDir)
   }
 
   /**
@@ -33,86 +43,36 @@ export class ConfigManager {
    * @param configDir - oclif 的 `this.config.configDir`
    */
   static setConfigDir(configDir: string): void {
-    ConfigManager.configDir = configDir
-  }
-  // #endregion
-
-
-  getConfigPath(): string {
-    return this.configPath
-  }
-
-  /**
-   * 获取当前激活的配置档案（profile）。
-   *
-   * @returns 当前档案对象；若配置不存在、未设置当前档案或未找到匹配档案则返回 `null`
-   */
-  getCurrentProfile(): null | Profile {
-    const config = this.readConfig()
-    if (!config?.current) return null
-    return config.profiles.find((p) => p.name === config.current) ?? null
-  }
-
-  /**
-   * 读取并解析配置文件。
-   *
-   * @returns 解析后的配置对象；若文件不存在或解析失败则返回 `null`
-   */
-  readConfig(): Config | null {
-    try {
-      if (!fs.existsSync(this.configPath)) return null
-      return JSON.parse(fs.readFileSync(this.configPath, 'utf8')) as Config
-    } catch {
-      return null
-    }
+    ToolConfigManager.configDir = configDir
   }
 
   /**
    * 局部更新当前激活档案的字段。
    *
    * @param updates - 需要合并到当前档案的部分字段
-   * @returns 更新成功返回 `true`；若无配置、未设置当前档案或未找到档案则返回 `false`
+   * @returns 更新成功返回 `true`; 若无配置、未设置当前档案或未找到档案则返回 `false`
    */
   updateCurrentProfile(updates: Partial<Profile>): boolean {
-    const config = this.readConfig()
-    if (!config?.current) return false
+    const profile = this.getCurrentProfile()
+    if (!profile) return false
 
-    const idx = config.profiles.findIndex((p) => p.name === config.current)
-    if (idx === -1) return false
-
-    config.profiles[idx] = {...config.profiles[idx], ...updates}
-    this.writeConfig(config)
+    this.upsertProfile({...profile, ...updates})
     return true
   }
 
-  /**
-   * 新增或更新一个配置档案（存在则覆盖，不存在则追加）。
-   *
-   * @param profile - 要写入的档案对象
-   * @param setCurrent - 是否同时将该档案设为当前激活档案，默认 `false`
-   */
-  upsertProfile(profile: Profile, setCurrent = false): void {
-    const config = this.readConfig() ?? {current: '', profiles: []}
-
-    const idx = config.profiles.findIndex((p) => p.name === profile.name)
-    if (idx === -1) {
-      config.profiles.push(profile)
-    } else {
-      config.profiles[idx] = profile
+  // 模板方法实现: 供基类 ensureConfig 调用, 提供本项目默认档案(凭据留空, 由 config set 填写)
+  protected createDefaultProfile(): Profile {
+    /* eslint-disable camelcase */
+    return {
+      access_key_id: '',
+      access_key_secret: '',
+      language: 'en',
+      mode: 'AK',
+      name: 'default',
+      output_format: 'json',
+      region_id: 'cn-hangzhou',
+      site: 'china',
     }
-
-    if (setCurrent) config.current = profile.name
-    this.writeConfig(config)
-  }
-
-  /**
-   * 将配置对象序列化并写入配置文件（必要时自动创建目录）。
-   *
-   * @param config - 要持久化的完整配置对象
-   */
-  writeConfig(config: Config): void {
-    const dir = dirname(this.configPath)
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, {recursive: true})
-    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2), 'utf8')
+    /* eslint-enable camelcase */
   }
 }

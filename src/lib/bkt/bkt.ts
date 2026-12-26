@@ -8,10 +8,10 @@ import Table from 'cli-table3'
 import Fuse from 'fuse.js'
 import prompts from 'prompts'
 
-import type {OssBktBinding} from '../config/types.js'
+import type {OssBktBinding, Profile} from '../config/types.js'
 
 import {wrap} from '../client/wrap.js'
-import {ConfigManager} from '../config/config.js'
+import {ToolConfigManager} from '../config/index.js'
 import { createLogger } from '../logger/index.js'
 
 const require = createRequire(import.meta.url)
@@ -57,12 +57,12 @@ export class BktManager {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private client: any = null
   private logger = createLogger('BktManager')
-  private profile: ReturnType<ConfigManager['getCurrentProfile']> = null
+  private profile: null | Profile = null
 
   constructor() {
-    const profile = new ConfigManager(ConfigManager.resolveConfigPath()).getCurrentProfile()
-    if (!profile) {
-      console.log('配置文件不存在, 请使用 ali config set 命令生成配置文件。')
+    const profile = ToolConfigManager.resolve().getCurrentProfile()
+    if (!profile || !profile.access_key_id) {
+      console.log('配置文件不存在或缺少 AccessKey, 请使用 ali config set 命令生成配置文件。')
       return
     }
 
@@ -728,7 +728,7 @@ export class BktManager {
     const includeFilters = await this.collectFilters('正向过滤器(保留文件)')
 
     // 追加到当前档案的绑定列表并持久化
-    const configManager = new ConfigManager(ConfigManager.resolveConfigPath())
+    const configManager = ToolConfigManager.resolve()
     const bindings = configManager.getCurrentProfile()?.oss_bkt_binding ?? []
 
     /* eslint-disable camelcase */
@@ -1010,7 +1010,7 @@ export class BktManager {
     if (!this.profile) return
 
     // 读取当前档案的绑定列表, 删除后写回同一实例保证引用一致
-    const configManager = new ConfigManager(ConfigManager.resolveConfigPath())
+    const configManager = ToolConfigManager.resolve()
     const bindings = configManager.getCurrentProfile()?.oss_bkt_binding ?? []
     if (bindings.length === 0) {
       console.log('当前档案未配置任何绑定关系, 请先执行 ali bkt binding add')

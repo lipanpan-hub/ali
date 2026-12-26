@@ -1,4 +1,4 @@
-import {execFileSync, spawn} from 'node:child_process'
+import {type ChildProcess, execFileSync, spawn} from 'node:child_process'
 
 // #region 编辑器候选定义
 interface EditorCandidate {
@@ -30,10 +30,27 @@ export class ExternalEditor {
   open(candidate: EditorCandidate, filePath: string): Promise<void> {
     // 继承 stdio 让终端编辑器接管当前 TTY, GUI 编辑器则通过阻塞参数等待关闭
     return new Promise((resolve, reject) => {
-      const child = spawn(candidate.command, [...(candidate.args ?? []), filePath], {stdio: 'inherit'})
+      const child = this.spawnEditor(candidate, filePath)
       child.on('error', reject)
-      child.on('close', () => resolve())
+      child.on('close', (exitCode) => {
+        // shell 模式下命令不存在不会触发 error 事件, 只会以非 0 退出码结束, 所以必须检查
+        if (exitCode === 0) resolve()
+        else reject(new Error(`编辑器 ${candidate.name} 异常退出, 退出码: ${exitCode}`))
+      })
     })
+  }
+
+  private spawnEditor(candidate: EditorCandidate, filePath: string): ChildProcess {
+    const editorArgs = candidate.args ?? []
+
+    // Windows 上 code/cursor 等是 .cmd 脚本, 不经 shell 无法启动; 整条命令拼成字符串以避开 args+shell 的弃用警告
+    // 路径加双引号以兼容含空格的目录; command 和 args 均为内置常量, 不存在注入风险
+    if (process.platform === 'win32') {
+      const commandLine = [candidate.command, ...editorArgs, `"${filePath}"`].join(' ')
+      return spawn(commandLine, {shell: true, stdio: 'inherit'})
+    }
+
+    return spawn(candidate.command, [...editorArgs, filePath], {stdio: 'inherit'})
   }
 
   private isCommandAvailable(command: string): boolean {

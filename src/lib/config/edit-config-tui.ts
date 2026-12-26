@@ -1,5 +1,4 @@
 import {readFileSync, writeFileSync} from 'node:fs'
-import {parse as parseYaml} from 'yaml'
 import {
   type Component,
   Editor,
@@ -12,10 +11,12 @@ import {
   setKeybindings,
   Text,
   truncateToWidth,
-  TUI,
   TUI_KEYBINDINGS,
+  TuiMainScreen,
   visibleWidth,
 } from '@earendil-works/pi-tui'
+
+import {parseConfigText} from './config-manager.js'
 
 // #region ANSI 上色: 充当各组件所需的主题函数
 const cyan = (s: string): string => `\u001B[36m${s}\u001B[0m`
@@ -64,7 +65,7 @@ export function editConfigTui(configPath: string): Promise<void> {
     // #region 装配 TUI 与 Editor
     const initial = readFileSync(configPath, 'utf8')
     const terminal = new ProcessTerminal()
-    const tui = new TUI(terminal)
+    const tui = new TuiMainScreen(terminal)
 
     const theme: EditorTheme = {
       borderColor: gray,
@@ -85,15 +86,17 @@ export function editConfigTui(configPath: string): Promise<void> {
     status.set(`已加载 ${configPath}`, gray)
     // #endregion
 
-    // #region 保存: 取回文本 -> yaml 校验语法 -> 通过才写盘
+    // #region 保存: 取回文本 -> 校验语法与结构 -> 通过才写盘
     const save = (): void => {
       const text = editor.getText()
       try {
-        parseYaml(text) // 仅校验语法
+        parseConfigText(text)
         writeFileSync(configPath, text, 'utf8')
         status.set(`✓ 已保存 (${new Date().toLocaleTimeString()})`, green)
       } catch (error) {
-        status.set(`✗ YAML 语法错误, 未保存: ${(error as Error).message}`, red)
+        // 错误消息可能多行, 压成一行以适配单行状态栏
+        const reason = (error as Error).message.replaceAll('\n', ' ')
+        status.set(`✗ 配置格式错误, 未保存: ${reason}`, red)
       }
 
       tui.requestRender()
@@ -101,7 +104,7 @@ export function editConfigTui(configPath: string): Promise<void> {
     // #endregion
 
     // #region 顶层拦截快捷键: Ctrl+C 退出, Ctrl+S 保存
-    tui.addInputListener((data) => {
+    tui.addInputListener((data: string) => {
       if (matchesKey(data, Key.ctrl('c'))) {
         tui.stop()
         resolve()
@@ -120,9 +123,7 @@ export function editConfigTui(configPath: string): Promise<void> {
     // #region 布局与启动
     tui.addChild(new Text(cyan('YAML 配置编辑器'), 0, 0))
     tui.addChild(new Text(gray('回车换行  Ctrl+S 保存  Ctrl+C 退出'), 0, 0))
-    // tui.addChild(new Spacer(1))
     tui.addChild(editor)
-    // tui.addChild(new Spacer(1))
     tui.addChild(status)
     tui.setFocus(editor)
     tui.start()

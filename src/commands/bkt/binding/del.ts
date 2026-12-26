@@ -1,4 +1,4 @@
-// 这个命令的作用是可以让用户交互式的选择 config.json 配置文件 oss_bkt_binding 字段下面 一个绑定关系 然后执行删除操作 
+// 这个命令的作用是可以让用户交互式的选择 config.yml 配置文件 oss_bkt_binding 字段下面 一个绑定关系 然后执行删除操作 
 
 import {BaseCommand} from '../../../lib/base-command.js'
 import {BktManager} from '../../../lib/bkt/bkt.js'

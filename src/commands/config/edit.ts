@@ -1,9 +1,7 @@
 import * as inquirer from '@inquirer/prompts'
 import {Command, Flags} from '@oclif/core'
 
-import {ConfigManager} from '../../lib/config/config.js'
-import {editConfigTui} from '../../lib/config/edit-config-tui.js'
-import {ExternalEditor} from '../../lib/config/external-editor.js'
+import {editConfigTui, ExternalEditor, ToolConfigManager} from '../../lib/config/index.js'
 
 export default class ConfigEdit extends Command {
   static aliases = ["cf:edit"]
@@ -17,12 +15,10 @@ export default class ConfigEdit extends Command {
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(ConfigEdit)
-    const configManager = new ConfigManager(ConfigManager.resolveConfigPath())
+    const configManager = ToolConfigManager.fromConfigDir(this.config.configDir)
 
-    // 确保配置文件存在, 不存在则写入默认空配置, 避免编辑器读取时报错
-    if (!configManager.readConfig()) {
-      configManager.writeConfig({current: '', profiles: []})
-    }
+    // 仅在文件不存在时生成默认档案; 不读取内容, 这样语法已损坏的配置也能打开修复
+    configManager.ensureConfig()
 
     const configPath = configManager.getConfigPath()
 

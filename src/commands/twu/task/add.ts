@@ -2,7 +2,7 @@ import * as inquirer from '@inquirer/prompts'
 import {Command, Flags} from '@oclif/core'
 import Fuse from 'fuse.js'
 
-import {ConfigManager} from '../../../lib/config/config.js'
+import {ToolConfigManager} from '../../../lib/config/index.js'
 import {TingwuManager} from '../../../lib/twu/twu.js'
 
 const LANGUAGE_CHOICES = [
@@ -40,7 +40,7 @@ export default class TwuTaskAdd extends Command {
     const {flags} = await this.parse(TwuTaskAdd)
 
     // #region 采集 AppKey
-    const configManager = new ConfigManager(ConfigManager.resolveConfigPath())
+    const configManager = ToolConfigManager.fromConfigDir(this.config.configDir)
     const appKeys = configManager.getCurrentProfile()?.tingwu_app_keys ?? []
 
     let appKey: string

@@ -1,5 +1,7 @@
 // 配置文件类型定义
 
+import type {ConfigFile, NamedProfile} from './config-manager.js'
+
 // 本地目录与 OSS 存储桶的绑定关系
 export interface OssBktBinding {
   bucket_name: string
@@ -9,12 +11,12 @@ export interface OssBktBinding {
   local_dir: string
 }
 
-export interface Profile {
+// 单个配置档案: 在通用 NamedProfile 之上扩展本项目的阿里云凭据与工作参数
+export interface Profile extends NamedProfile {
   access_key_id: string
   access_key_secret: string
   language: string
   mode: string
-  name: string
   nls_app_keys?: string[]
   oss_bkt_binding?: OssBktBinding[]
   output_format: string
@@ -23,7 +25,5 @@ export interface Profile {
   tingwu_app_keys?: string[]
 }
 
-export interface Config {
-  current: string
-  profiles: Profile[]
-}
+// 顶层配置: 通用多档案结构在本项目档案上的特化
+export type Config = ConfigFile<Profile>

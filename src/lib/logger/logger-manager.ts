@@ -9,7 +9,7 @@ import {
 } from 'pino'
 
 import {ChildLoggerLevelResolver} from './child-logger-level-resolver.js'
-import {type LoggerConfig, LoggerConfigLoader, type LogLevel} from './logger-config.js'
+import {loadLoggerConfig, type LoggerConfig, type LogLevel} from './logger-config.js'
 import {TransportFactory} from './transport-factory.js'
 
 // transport 关闭兜底超时, 避免 mongodb 连不上时进程挂住
@@ -63,18 +63,20 @@ export class LoggerManager {
     return this.rootLogger.child({scope, ...bindings}, {level})
   }
 
-  init(configDir: string): Logger {
+  init(configDir: string, options: {isConsoleMuted?: boolean} = {}): Logger {
     // 幂等: 一个进程只构建一次 transport 通道
     if (this.rootLogger) return this.rootLogger
 
-    // 加载 transport 配置多级覆盖 用户配置覆盖默认配置 环境变量配置覆盖用户配置 
-    const config = LoggerConfigLoader.load(configDir)
+    // 加载 transport 配置: 用户配置覆盖默认配置
+    const loadedConfig = loadLoggerConfig(configDir)
+    // JSON 模式下 stdout 只能留给结果 JSON, 控制台 transport 必须关掉(文件 transport 不受影响)
+    const config: LoggerConfig = options.isConsoleMuted
+      ? {...loadedConfig, console: {...loadedConfig.console, isEnabled: false}}
+      : loadedConfig
     const targets = new TransportFactory(config, configDir).createTargets()
     this.loadedConfig = config
 
-    // env 存在时作为强制级别覆盖所有 child, 与 transport 的 SPIDER_LOG_LEVEL 覆盖保持一致
-    const forcedLevel = process.env.SPIDER_LOG_LEVEL as LogLevel | undefined
-    this.childLevelResolver = new ChildLoggerLevelResolver(config.childLoggerLevels, forcedLevel)
+    this.childLevelResolver = new ChildLoggerLevelResolver(config.childLoggerLevels)
 
     if (targets.length === 0) {
       // 三个开关全关时不建 transport, 直接静默

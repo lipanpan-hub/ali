@@ -1,6 +1,6 @@
 import {createRequire} from 'node:module'
 
-import {ConfigManager} from '../config/config.js'
+import {ToolConfigManager} from '../config/index.js'
 
 const require = createRequire(import.meta.url)
 const {$OpenApiUtil} = require('@alicloud/openapi-core')
@@ -18,9 +18,9 @@ let cached: null | {config: {accessKeyId: string; accessKeySecret: string}; regi
 function getConfig() {
   if (cached) return cached
 
-  const profile = new ConfigManager(ConfigManager.resolveConfigPath()).getCurrentProfile()
-  if (!profile) {
-    console.log('配置文件不存在, 请使用 ali config set 命令生成配置文件。')
+  const profile = ToolConfigManager.resolve().getCurrentProfile()
+  if (!profile || !profile.access_key_id) {
+    console.log('配置文件不存在或缺少 AccessKey, 请使用 ali config set 命令生成配置文件。')
     return null
   }
 

@@ -5,11 +5,12 @@ import {LoggerManager} from './logger-manager.js'
 export {ChildLoggerLevelResolver} from './child-logger-level-resolver.js'
 export {
   type ConsoleTransportConfig,
+  type ErrorFileTransportConfig,
   type FileTransportConfig,
+  loadLoggerConfig,
   LOG_DIR_NAME,
   LOGGER_CONFIG_FILE_NAME,
   type LoggerConfig,
-  LoggerConfigLoader,
   type LogLevel,
   type MongodbTransportConfig,
 } from './logger-config.js'

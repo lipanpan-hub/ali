@@ -3,7 +3,7 @@ import {Command, Flags} from '@oclif/core'
 
 import type {Profile} from '../../lib/config/types.js'
 
-import {ConfigManager} from '../../lib/config/config.js'
+import {ToolConfigManager} from '../../lib/config/index.js'
 import {regionChoices} from '../../lib/utils/regions.js'
 
 export default class ConfigSet extends Command {
@@ -15,7 +15,8 @@ export default class ConfigSet extends Command {
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(ConfigSet)
-    const configManager = new ConfigManager(ConfigManager.resolveConfigPath())
+    const configManager = ToolConfigManager.fromConfigDir(this.config.configDir)
+    configManager.ensureConfig()
 
     // #region 配置名称
     const profileName =

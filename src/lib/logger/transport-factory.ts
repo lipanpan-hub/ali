@@ -1,7 +1,7 @@
 import {join} from 'node:path'
 import {type TransportTargetOptions} from 'pino'
 
-import {LOG_DIR_NAME, type LoggerConfig} from './logger-config.js'
+import {LOG_DIR_NAME, type LoggerConfig, type LogLevel} from './logger-config.js'
 
 export class TransportFactory {
   constructor(
@@ -27,23 +27,19 @@ export class TransportFactory {
     }
     // #endregion
 
-    // #region 文件 transport: configDir/logs 下按天一个文件
-    if (this.config.file.isEnabled) {
-      targets.push({
-        level: this.config.file.level,
-        options: {
-          dateFormat: this.config.file.frequency === 'hourly' ? 'yyyy-MM-dd-HH' : 'yyyy-MM-dd',
-          extension: '.log',
-          file: join(this.configDir, LOG_DIR_NAME, 'app'),
-          frequency: this.config.file.frequency,
-          limit: {count: this.config.file.retainedFileCount, removeOtherLogFiles: true},
-          mkdir: true,
-        },
-        target: 'pino-roll',
-      })
+    // #region 文件 transport: configDir/logs 下一般日志 app.*.log, 报错日志 error.*.log
+    // 两个文件名互不是对方的前缀格式, pino-roll 清理旧文件时不会误删对方
+    const {errorFile, frequency, isEnabled: isFileEnabled, level, retainedFileCount} = this.config.file
+    if (isFileEnabled) {
+      targets.push(this.createRollingFileTarget('app', level, frequency, retainedFileCount))
     }
-    // #endregion
 
+    if (isFileEnabled && errorFile.isEnabled) {
+      // dedupe: false 下 error 级日志会同时进入 app 和 error 两个文件
+      targets.push(this.createRollingFileTarget('error', errorFile.level, frequency, errorFile.retainedFileCount))
+    }
+
+    // #endregion
     // #region mongodb transport
     if (this.config.mongodb.isEnabled) {
       targets.push({
@@ -59,5 +55,25 @@ export class TransportFactory {
     // #endregion
 
     return targets
+  }
+
+  private createRollingFileTarget(
+    fileBaseName: string,
+    level: LogLevel,
+    frequency: 'daily' | 'hourly',
+    retainedFileCount: number,
+  ): TransportTargetOptions {
+    return {
+      level,
+      options: {
+        dateFormat: frequency === 'hourly' ? 'yyyy-MM-dd-HH' : 'yyyy-MM-dd',
+        extension: '.log',
+        file: join(this.configDir, LOG_DIR_NAME, fileBaseName),
+        frequency,
+        limit: {count: retainedFileCount, removeOtherLogFiles: true},
+        mkdir: true,
+      },
+      target: 'pino-roll',
+    }
   }
 }
