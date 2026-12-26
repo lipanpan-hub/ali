@@ -1,10 +1,10 @@
-import {DescribeInstanceBillRequest, QueryBillOverviewRequest} from '@alicloud/bssopenapi20171214'
 import Table from 'cli-table3'
 import {writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {createBssClient} from '../client/client.js'
 import {createRuntime} from '../client/runtime.js'
+import {getBssSdk} from '../client/sdk.js'
 import {wrap} from '../client/wrap.js'
 
 export interface OverviewItem {
@@ -105,6 +105,7 @@ export class BillManager {
     const all: InstanceBillItem[] = []
     let nextToken: string | undefined
 
+    const {DescribeInstanceBillRequest} = getBssSdk()
     const res = await wrap('查询实例账单', async () => {
       do {
         const request = new DescribeInstanceBillRequest({billingCycle, maxResults: 300, nextToken})
@@ -139,6 +140,7 @@ export class BillManager {
   async getOverview(billingCycle: string): Promise<OverviewItem[]> {
     if (!this.client) return []
 
+    const {QueryBillOverviewRequest} = getBssSdk()
     const request = new QueryBillOverviewRequest({billingCycle})
     const res = await wrap('查询账单总览', async () =>
       this.client.queryBillOverviewWithOptions(request, createRuntime()),

@@ -1,21 +1,25 @@
 import {createHash} from 'node:crypto'
 import {createReadStream, existsSync, readdirSync, statSync} from 'node:fs'
-import {createRequire} from 'node:module'
 import {basename, join, resolve} from 'node:path'
 
-import * as inquirer from '@inquirer/prompts'
 import Table from 'cli-table3'
 import Fuse from 'fuse.js'
-import prompts from 'prompts'
+
+import type prompts from 'prompts'
 
 import type {OssBktBinding, Profile} from '../config/types.js'
 
 import {wrap} from '../client/wrap.js'
+import {getOssSdk} from '../client/sdk.js'
 import {ToolConfigManager} from '../config/index.js'
-import { createLogger } from '../logger/index.js'
+import {createLogger} from '../logger/index.js'
 
-const require = createRequire(import.meta.url)
-const OSS = require('ali-oss')
+// 交互式提示库体积较大, 按需动态加载, 避免非交互命令(如 bkt list)启动时也付出加载成本
+let inquirerModule: typeof import('@inquirer/prompts') | undefined
+async function getInquirer(): Promise<typeof import('@inquirer/prompts')> {
+  inquirerModule ??= await import('@inquirer/prompts')
+  return inquirerModule
+}
 
 interface BucketInfo {
   creationDate: string
@@ -67,7 +71,7 @@ export class BktManager {
     }
 
     this.profile = profile
-    this.client = new OSS({
+    this.client = new (getOssSdk())({
       accessKeyId: profile.access_key_id,
       accessKeySecret: profile.access_key_secret,
       region: `oss-${profile.region_id}`,
@@ -144,7 +148,7 @@ export class BktManager {
 
   // #region 创建桶级 OSS 客户端
   private createBucketClient(bucket: BucketInfo) {
-    return new OSS({
+    return new (getOssSdk())({
       accessKeyId: this.profile!.access_key_id,
       accessKeySecret: this.profile!.access_key_secret,
       bucket: bucket.name,
@@ -222,7 +226,7 @@ export class BktManager {
   async createBucket(bucketName: string, region: string): Promise<void> {
     if (!this.client || !this.profile) return
 
-    const client = new OSS({
+    const client = new (getOssSdk())({
       accessKeyId: this.profile.access_key_id,
       accessKeySecret: this.profile.access_key_secret,
       bucket: bucketName,
@@ -240,7 +244,7 @@ export class BktManager {
   async deleteBucket(bucketName: string, region: string): Promise<void> {
     if (!this.client || !this.profile) return
 
-    const client = new OSS({
+    const client = new (getOssSdk())({
       accessKeyId: this.profile.access_key_id,
       accessKeySecret: this.profile.access_key_secret,
       bucket: bucketName,
@@ -264,6 +268,7 @@ export class BktManager {
 
     const fuse = new Fuse(buckets, {keys: ['name', 'region'], threshold: 0.4})
 
+    const inquirer = await getInquirer()
     const selected = await inquirer.search<BucketInfo>({
       message: '搜索并选择存储桶',
       source: (term) => {
@@ -276,7 +281,7 @@ export class BktManager {
       },
     })
 
-    const client = new OSS({
+    const client = new (getOssSdk())({
       accessKeyId: this.profile!.access_key_id,
       accessKeySecret: this.profile!.access_key_secret,
       bucket: selected.name,
@@ -300,6 +305,7 @@ export class BktManager {
 
     const fuse = new Fuse(buckets, {keys: ['name', 'region'], threshold: 0.4})
 
+    const inquirer = await getInquirer()
     return inquirer.search<BucketInfo>({
       message: '搜索并选择存储桶',
       source: (term) => {
@@ -318,6 +324,7 @@ export class BktManager {
   async selectProperty(): Promise<BucketProperty> {
     const fuse = new Fuse(BUCKET_PROPERTIES, {keys: ['label', 'key', 'description'], threshold: 0.4})
 
+    const inquirer = await getInquirer()
     return inquirer.search<BucketProperty>({
       message: '选择要设置的属性',
       source: (term) => {
@@ -349,7 +356,7 @@ export class BktManager {
       return
     }
 
-    const client = new OSS({
+    const client = new (getOssSdk())({
       accessKeyId: this.profile.access_key_id,
       accessKeySecret: this.profile.access_key_secret,
       bucket: bucket.name,
@@ -399,7 +406,8 @@ export class BktManager {
     const choices = files.map((f) => ({title: f, value: f}))
     const fuse = new Fuse(choices, {keys: ['title'], threshold: 0.4})
 
-    const {selectedFiles} = await prompts({
+    const {default: promptsRuntime} = await import('prompts')
+    const {selectedFiles} = await promptsRuntime({
       choices,
       message: '搜索并选择要上传的文件',
       name: 'selectedFiles',
@@ -474,7 +482,8 @@ export class BktManager {
   async setBucketProperty(bucket: BucketInfo, property: BucketProperty): Promise<void> {
     if (!this.client || !this.profile) return
 
-    const client = new OSS({
+    const inquirer = await getInquirer()
+    const client = new (getOssSdk())({
       accessKeyId: this.profile.access_key_id,
       accessKeySecret: this.profile.access_key_secret,
       bucket: bucket.name,
@@ -567,6 +576,7 @@ export class BktManager {
 
     const fuse = new Fuse(objects, {keys: ['name'], threshold: 0.4})
 
+    const inquirer = await getInquirer()
     return inquirer.search<ObjectInfo>({
       message: '搜索并选择对象',
       source: (term) => {
@@ -596,7 +606,8 @@ export class BktManager {
     }))
     const fuse = new Fuse(choices, {keys: ['title'], threshold: 0.4})
 
-    const {selected} = await prompts({
+    const {default: promptsRuntime} = await import('prompts')
+    const {selected} = await promptsRuntime({
       choices,
       message: '搜索并选择要删除的对象（空格多选）',
       name: 'selected',
@@ -684,6 +695,7 @@ export class BktManager {
   async signUploadUrl(bucket: BucketInfo, objectName: string | undefined, expires: number): Promise<void> {
     if (!this.profile) return
 
+    const inquirer = await getInquirer()
     const name = objectName ?? (await inquirer.input({message: '请输入上传的对象名称（含路径）'}))
     if (!name) {
       console.log('未指定对象名称')
@@ -706,6 +718,7 @@ export class BktManager {
   async addBinding(): Promise<void> {
     if (!this.client || !this.profile) return
 
+    const inquirer = await getInquirer()
     // 采集本地目录: 校验路径存在且为目录
     const inputDir = await inquirer.input({
       message: '请输入要绑定的本地目录:',
@@ -752,6 +765,7 @@ export class BktManager {
 
   // 循环采集多个正则过滤器: 直接回车结束, 每次输入即校验正则合法性
   private async collectFilters(label: string): Promise<string[]> {
+    const inquirer = await getInquirer()
     const filters: string[] = []
     let hasMore = true
     while (hasMore) {
@@ -847,6 +861,7 @@ export class BktManager {
     }
 
     const fuse = new Fuse(bindings, {keys: ['local_dir', 'bucket_name', 'bucket_region'], threshold: 0.4})
+    const inquirer = await getInquirer()
     return inquirer.search<OssBktBinding>({
       message: '搜索并选择一个绑定关系',
       source: (term) => {
@@ -925,7 +940,7 @@ export class BktManager {
       return
     }
 
-    const client = new OSS({
+    const client = new (getOssSdk())({
       accessKeyId: this.profile.access_key_id,
       accessKeySecret: this.profile.access_key_secret,
       bucket: binding.bucket_name,
@@ -1021,6 +1036,7 @@ export class BktManager {
     const indexed = bindings.map((b, i) => ({...b, index: i}))
     const fuse = new Fuse(indexed, {keys: ['local_dir', 'bucket_name', 'bucket_region'], threshold: 0.4})
 
+    const inquirer = await getInquirer()
     const index = await inquirer.search<number>({
       message: '搜索并选择要删除的绑定关系',
       source: (term) => {

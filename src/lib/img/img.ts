@@ -1,14 +1,8 @@
-import {
-  CreateImageRequest,
-  CreateImageResponse,
-  DeleteImageRequest,
-  DescribeImagesRequest,
-  DescribeImagesRequestFilter,
-  DescribeImagesResponse,
-} from '@alicloud/ecs20140526'
+import type {CreateImageResponse, DescribeImagesResponse} from '@alicloud/ecs20140526'
 
 import {createEcsClient} from '../client/client.js'
 import {createRuntime} from '../client/runtime.js'
+import {getEcsSdk} from '../client/sdk.js'
 import {wrap} from '../client/wrap.js'
 
 export class ImageManager {
@@ -31,6 +25,7 @@ export class ImageManager {
   ): Promise<CreateImageResponse | null> {
     if (!this.client) return null
 
+    const {CreateImageRequest} = getEcsSdk()
     const request = new CreateImageRequest({description, imageName, instanceId, regionId: this.region})
 
     return wrap('创建镜像', async () => {
@@ -45,6 +40,7 @@ export class ImageManager {
   async deleteImage(imageId: string): Promise<boolean> {
     if (!this.client) return false
 
+    const {DeleteImageRequest} = getEcsSdk()
     const request = new DeleteImageRequest({imageId, regionId: this.region})
     const ok = await wrap('删除镜像', async () => {
       await this.client.deleteImageWithOptions(request, createRuntime())
@@ -59,6 +55,7 @@ export class ImageManager {
   async getCustomImages(): Promise<DescribeImagesResponse | null> {
     if (!this.client) return null
 
+    const {DescribeImagesRequest} = getEcsSdk()
     const request = new DescribeImagesRequest({
       imageOwnerAlias: 'self',
       regionId: this.region,
@@ -80,6 +77,7 @@ export class ImageManager {
     const xDaysAgo = new Date(Date.now() - 90 * 86_400_000)
     const creationStartTime = xDaysAgo.toISOString().replace(/:\d{2}\.\d{3}Z$/, 'Z')
 
+    const {DescribeImagesRequest, DescribeImagesRequestFilter} = getEcsSdk()
     const request = new DescribeImagesRequest({
       actionType: 'CreateEcs',
       architecture: 'x86_64',

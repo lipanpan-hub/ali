@@ -1,13 +1,8 @@
-import {
-  CreateSecurityGroupRequest,
-  CreateSecurityGroupResponse,
-  DeleteSecurityGroupRequest,
-  DescribeSecurityGroupsRequest,
-  DescribeSecurityGroupsResponse,
-} from '@alicloud/ecs20140526'
+import type {CreateSecurityGroupResponse, DescribeSecurityGroupsResponse} from '@alicloud/ecs20140526'
 
 import {createEcsClient} from '../client/client.js'
 import {createRuntime} from '../client/runtime.js'
+import {getEcsSdk} from '../client/sdk.js'
 import {wrap} from '../client/wrap.js'
 
 export class SecurityGroupManager {
@@ -30,6 +25,7 @@ export class SecurityGroupManager {
   ): Promise<CreateSecurityGroupResponse | null> {
     if (!this.client) return null
 
+    const {CreateSecurityGroupRequest} = getEcsSdk()
     const request = new CreateSecurityGroupRequest({
       description,
       regionId: this.region,
@@ -49,6 +45,7 @@ export class SecurityGroupManager {
   async deleteSecurityGroup(securityGroupId: string): Promise<boolean> {
     if (!this.client) return false
 
+    const {DeleteSecurityGroupRequest} = getEcsSdk()
     const request = new DeleteSecurityGroupRequest({regionId: this.region, securityGroupId})
     const ok = await wrap('删除安全组', async () => {
       await this.client.deleteSecurityGroupWithOptions(request, createRuntime())
@@ -63,6 +60,7 @@ export class SecurityGroupManager {
   async getSecurityGroups(): Promise<DescribeSecurityGroupsResponse | null> {
     if (!this.client) return null
 
+    const {DescribeSecurityGroupsRequest} = getEcsSdk()
     const request = new DescribeSecurityGroupsRequest({regionId: this.region})
 
     return wrap('获取安全组列表', async () => {

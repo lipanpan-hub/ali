@@ -1,15 +1,10 @@
-import {CreateTaskRequest, CreateTranscriptionPhrasesRequest, UpdateTranscriptionPhrasesRequest} from '@alicloud/tingwu20230930'
-import clipboard from 'clipboardy'
 import {existsSync, readFileSync, writeFileSync} from 'node:fs'
-import {createRequire} from 'node:module'
 import {join} from 'node:path'
 
 import {createTingwuClient} from '../client/client.js'
 import {createRuntime} from '../client/runtime.js'
+import {getOpenApiCore, getTingwuSdk} from '../client/sdk.js'
 import {wrap} from '../client/wrap.js'
-
-const require = createRequire(import.meta.url)
-const {$OpenApiUtil} = require('@alicloud/openapi-core')
 
 export interface RecognizeOptions {
   appKey: string
@@ -123,6 +118,7 @@ export class TingwuManager {
     // phraseId: 指定热词词表, 提升专有名词转写准确率
     if (options.phraseId) transcription.phraseId = options.phraseId
 
+    const {CreateTaskRequest} = getTingwuSdk()
     const request = new CreateTaskRequest({
       appKey: options.appKey,
       input: {fileUrl: options.fileUrl, sourceLanguage: options.sourceLanguage, taskKey: buildTaskKey()},
@@ -141,8 +137,11 @@ export class TingwuManager {
 
     console.log('转写任务已提交')
     console.log(`任务ID: ${data.taskId}`)
-    // 任务ID 写入剪贴板, 方便后续查询
-    await wrap('复制任务ID到剪贴板', async () => clipboard.write(data.taskId!))
+    // 任务ID 写入剪贴板, 方便后续查询; clipboardy 较重, 用到时再动态加载
+    await wrap('复制任务ID到剪贴板', async () => {
+      const {default: clipboard} = await import('clipboardy')
+      await clipboard.write(data.taskId!)
+    })
     return data.taskId
   }
 
@@ -355,6 +354,7 @@ export class TingwuManager {
   async createPhrases(options: CreatePhrasesOptions): Promise<void> {
     if (!this.client) return
 
+    const {CreateTranscriptionPhrasesRequest} = getTingwuSdk()
     // wordWeights 需序列化为 JSON 字符串, 如 {"苹果":3,"西瓜":3}
     const request = new CreateTranscriptionPhrasesRequest({
       description: options.description,
@@ -392,6 +392,7 @@ export class TingwuManager {
 
     // 用底层 callApi 拿原始 body, 规避 SDK 对 wordWeights 的类型校验 bug
     const res = await wrap('查询热词词表', async () => {
+      const {$OpenApiUtil} = getOpenApiCore()
       const req = new $OpenApiUtil.OpenApiRequest({headers: {}})
       const params = new $OpenApiUtil.Params({
         action: 'GetTranscriptionPhrases',
@@ -466,6 +467,7 @@ export class TingwuManager {
   async updatePhrases(options: UpdatePhrasesOptions): Promise<void> {
     if (!this.client) return
 
+    const {UpdateTranscriptionPhrasesRequest} = getTingwuSdk()
     const request = new UpdateTranscriptionPhrasesRequest({
       name: options.name,
       wordWeights: JSON.stringify(options.wordWeights),

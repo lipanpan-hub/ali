@@ -1,13 +1,8 @@
-import {
-  CreateVpcRequest,
-  CreateVpcResponse,
-  DeleteVpcRequest,
-  DescribeVpcsRequest,
-  DescribeVpcsResponse,
-} from '@alicloud/vpc20160428'
+import type {CreateVpcResponse, DescribeVpcsResponse} from '@alicloud/vpc20160428'
 
 import {createVpcClient} from '../client/client.js'
 import {createRuntime} from '../client/runtime.js'
+import {getVpcSdk} from '../client/sdk.js'
 import {wrap} from '../client/wrap.js'
 
 export class VpcManager {
@@ -26,6 +21,7 @@ export class VpcManager {
   async createVpc(cidrBlock: string, vpcName: string): Promise<CreateVpcResponse | null> {
     if (!this.client) return null
 
+    const {CreateVpcRequest} = getVpcSdk()
     const request = new CreateVpcRequest({cidrBlock, regionId: this.region, vpcName})
 
     return wrap('创建 VPC', async () => {
@@ -40,6 +36,7 @@ export class VpcManager {
   async deleteVpc(vpcId: string): Promise<boolean> {
     if (!this.client) return false
 
+    const {DeleteVpcRequest} = getVpcSdk()
     const request = new DeleteVpcRequest({regionId: this.region, vpcId})
     const ok = await wrap('删除 VPC', async () => {
       await this.client.deleteVpcWithOptions(request, createRuntime())
@@ -54,6 +51,7 @@ export class VpcManager {
   async getVpcs(): Promise<DescribeVpcsResponse | null> {
     if (!this.client) return null
 
+    const {DescribeVpcsRequest} = getVpcSdk()
     const request = new DescribeVpcsRequest({regionId: this.region})
 
     return wrap('获取 VPC 列表', async () => {

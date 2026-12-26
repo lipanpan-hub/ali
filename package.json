@@ -128,7 +128,7 @@
   },
   "repository": "lipanpan-hub/ali",
   "scripts": {
-    "build": "shx rm -rf dist tsconfig.tsbuildinfo && tsc -b",
+    "build": "shx rm -rf dist tsconfig.tsbuildinfo oclif.manifest.json && tsc -b && oclif manifest .",
     "start": "node ./bin/run.js",
     "lint": "eslint",
     "postpack": "shx rm -f oclif.manifest.json",

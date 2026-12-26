@@ -1,18 +1,8 @@
-import {
-  DeleteInstanceRequest,
-  DescribeAvailableResourceRequest,
-  DescribeInstancesRequest,
-  DescribeInstancesResponse,
-  DescribeZonesRequest,
-  RunInstancesRequest,
-  RunInstancesRequestSystemDisk,
-  RunInstancesResponse,
-  StartInstanceRequest,
-  StopInstanceRequest,
-} from '@alicloud/ecs20140526'
+import type {DescribeInstancesResponse, RunInstancesResponse} from '@alicloud/ecs20140526'
 
 import {createEcsClient} from '../client/client.js'
 import {createRuntime} from '../client/runtime.js'
+import {getEcsSdk} from '../client/sdk.js'
 import {wrap} from '../client/wrap.js'
 
 export interface CreateInstanceParams {
@@ -43,6 +33,7 @@ export class EcsManager {
   async createInstance(params: CreateInstanceParams): Promise<null | RunInstancesResponse> {
     if (!this.client) return null
 
+    const {RunInstancesRequest, RunInstancesRequestSystemDisk} = getEcsSdk()
     const request = new RunInstancesRequest({
       imageId: params.imageId,
       instanceChargeType: 'PostPaid',
@@ -75,6 +66,7 @@ export class EcsManager {
   async deleteInstance(instanceId: string): Promise<boolean> {
     if (!this.client) return false
 
+    const {DeleteInstanceRequest} = getEcsSdk()
     const request = new DeleteInstanceRequest({force: true, instanceId})
     const ok = await wrap('删除实例', async () => {
       await this.client.deleteInstanceWithOptions(request, createRuntime())
@@ -89,6 +81,7 @@ export class EcsManager {
   async getInstances(): Promise<DescribeInstancesResponse | null> {
     if (!this.client) return null
 
+    const {DescribeInstancesRequest} = getEcsSdk()
     const request = new DescribeInstancesRequest({maxResults: 100, regionId: this.region})
 
     return wrap('获取实例列表', async () => {
@@ -102,6 +95,7 @@ export class EcsManager {
   async getInstanceTypes(zoneId?: string): Promise<string[]> {
     if (!this.client) return []
 
+    const {DescribeAvailableResourceRequest} = getEcsSdk()
     const request = new DescribeAvailableResourceRequest({
       destinationResource: 'InstanceType',
       instanceChargeType: 'PostPaid',
@@ -133,6 +127,7 @@ export class EcsManager {
   async getZones(): Promise<Record<string, string>> {
     if (!this.client) return {}
 
+    const {DescribeZonesRequest} = getEcsSdk()
     const request = new DescribeZonesRequest({
       instanceChargeType: 'PostPaid',
       regionId: this.region,
@@ -195,6 +190,7 @@ export class EcsManager {
   // #region 启停
   async startInstance(instanceId: string): Promise<boolean> {
     if (!this.client) return false
+    const {StartInstanceRequest} = getEcsSdk()
     const request = new StartInstanceRequest({instanceId})
     const ok = await wrap('启动实例', async () => {
       await this.client.startInstanceWithOptions(request, createRuntime())
@@ -206,6 +202,7 @@ export class EcsManager {
 
   async stopInstance(instanceId: string): Promise<boolean> {
     if (!this.client) return false
+    const {StopInstanceRequest} = getEcsSdk()
     const request = new StopInstanceRequest({instanceId})
     const ok = await wrap('停止实例', async () => {
       await this.client.stopInstanceWithOptions(request, createRuntime())
