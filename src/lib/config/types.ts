@@ -15,6 +15,8 @@ export interface OssBktBinding {
 export interface Profile extends NamedProfile {
   access_key_id: string
   access_key_secret: string
+  // 百炼业务空间 ID, 缺省时百炼相关命令会交互式询问
+  bailian_workspace_id?: string
   language: string
   mode: string
   nls_app_keys?: string[]

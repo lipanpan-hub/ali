@@ -20,6 +20,7 @@
 - **网络 (vpc / vsw / sgp)**:管理 VPC、交换机与安全组
 - **录音文件识别 (nls)**:提交音视频 URL 做离线转写,自动轮询并输出识别文本,可导出 TXT / VTT
 - **通义听悟 (twu)**:离线语音转写任务(说话人分离、热词、段落字幕),以及热词词表的增删改查与导入导出
+- **百炼知识库 (bailian)**:创建/删除知识库、导入文档(本地上传、数据中心已有文件或类目)、提交并轮询索引任务、检索切片,以及数据中心文件的列举/上传/删除
 - **配置 (config)**:管理多套 AccessKey 与区域配置,内置 TUI 编辑器,也可调用系统外部编辑器
 
 # 安装方法
@@ -104,6 +105,7 @@ profiles:
     nls_app_keys: []
     tingwu_app_keys: []
     oss_bkt_binding: []
+    # bailian_workspace_id: llm-xxxxxxxx   # 可选, 首次使用百炼命令时按提示保存
 ```
 
 字段含义:
@@ -115,6 +117,7 @@ profiles:
 - `nls_app_keys`:智能语音服务的项目 AppKey 列表,`ali nls trans` 未传 `-k` 时从这里交互式选择
 - `tingwu_app_keys`:通义听悟的项目 AppKey 列表,`ali twu task add` 未传 `-k` 时从这里交互式选择
 - `oss_bkt_binding`:本地目录与存储桶的绑定关系,由 `ali bkt binding add` 写入
+- `bailian_workspace_id`:百炼业务空间 ID(可选),百炼命令未传 `-w` 且未设置环境变量 `BAILIAN_WORKSPACE_ID` 时读取;首次交互输入后会询问是否保存到当前配置
 
 ### 多配置切换
 
@@ -252,6 +255,41 @@ ali twu phrase del <phraseId>            # 删除
 
 任务提交后 CLI 会自动轮询任务状态,完成后下载结果并按需生成 VTT 字幕与纯文本文件。
 
+### 百炼知识库 (Bailian)
+
+百炼业务空间 ID 可通过 `-w <workspace-id>`、环境变量 `BAILIAN_WORKSPACE_ID` 或配置文件 `bailian_workspace_id` 提供,都未提供时会交互式询问。
+
+```bash
+# 列举知识库 / 查看知识库中的文档
+ali bailian kb list
+ali bailian kb docs <indexId>
+ali bailian kb docs <indexId> --status FINISH -n 产品介绍
+
+# 创建知识库并导入本地文件 (默认自动提交索引任务并等待完成)
+ali bailian kb create -n 企业帮助文档库 -f ./docs/a.pdf -f ./docs/b.docx --embedding-model text-embedding-v4
+
+# 使用数据中心已有文件或按类目导入
+ali bailian kb create -n 已有资料库 -d file_xxx -d file_yyy
+ali bailian kb create -n 类目资料库 -c cate_xxx
+
+# 向已有知识库追加文档 / 重新提交索引任务 / 查询索引任务状态
+ali bailian kb add-docs <indexId> -f ./docs/c.pdf
+ali bailian kb submit <indexId>
+ali bailian kb job <indexId> <jobId>
+
+# 检索知识库 (默认开启重排序, 可用 --no-rerank 关闭)
+ali bailian kb retrieve <indexId> -q "如何申请报销" -k 5
+
+# 删除知识库 / 删除知识库中的文档 (仅支持 FINISH 或 INSERT_ERROR 状态)
+ali bailian kb del <indexId>
+ali bailian kb doc-del <indexId> -d file_xxx
+
+# 数据中心文件: 列举 / 上传 / 删除
+ali bailian file list -c default
+ali bailian file add ./docs/a.pdf --parser AUTO_SELECT
+ali bailian file del file_xxx
+```
+
 # 命令简写
 
 所有多级命令都提供了短别名,日常使用可以少敲很多字符。例如:
@@ -266,6 +304,8 @@ ali twu phrase del <phraseId>            # 删除
 - `ali nls t` = `ali nls trans`
 - `ali twu ta` = `ali twu task add`
 - `ali twu pl` / `pa` / `pg` / `pu` / `pd` = `phrase list` / `add` / `get` / `update` / `del`
+- `ali bailian kb ls` / `add` / `rm` / `sub` / `ad` / `j` / `q` / `ld` / `rd` = `list` / `create` / `del` / `submit` / `add-docs` / `job` / `retrieve` / `docs` / `doc-del`
+- `ali bailian file ls` / `up` / `rm` = `list` / `add` / `del`
 
 # Shell 自动补全
 
@@ -290,8 +330,10 @@ CLI 使用 pino 输出日志,日志配置与 `config.yml` 同目录,名为 `logg
 - **AppKey 不等于 AccessKey**:AccessKey(AK/SK)用于 API 签名;AppKey 是在智能语音服务、通义听悟控制台创建的项目标识,提交转写任务时必填。两者需要分别配置。
 - **通义听悟仅部署在华北 2(北京)**:CLI 内部固定使用北京的接口地址,不会读取配置里的 `region_id`。即使账号的其他资源在别的地域,听悟相关命令也能正常工作。
 - **录音文件识别为中心化服务**:接口地址固定在上海,同样与 `region_id` 无关。
+- **百炼仅部署在华北 2(北京)**:CLI 内部固定使用北京的接口地址(`bailian.cn-beijing.aliyuncs.com`),与 `region_id` 无关,但所有操作都需要业务空间 ID(WorkspaceId)。
+- **百炼创建知识库默认会自动构建索引**:`bailian kb create` 创建知识库后会自动调用 `SubmitIndexJob` 并轮询等待完成(否则知识库为空);只创建不构建可加 `--no-submit`,不等待可加 `--no-wait`。本地文件需先上传解析至 `PARSE_SUCCESS` 才会导入。
 - **账单为账号级全局服务**:接口地址按 `site` 字段区分国内站与国际站,不区分地域。
-- **删除类命令不可逆**:`ecs del`、`bkt del`、`bkt obj del`、`img del`、`vpc del`、`vsw del`、`sgp del` 等会真实删除云上资源,交互式选择时请确认目标无误。
+- **删除类命令不可逆**:`ecs del`、`bkt del`、`bkt obj del`、`img del`、`vpc del`、`vsw del`、`sgp del`、`bailian kb del`、`bailian kb doc-del`、`bailian file del` 等会真实删除云上资源或数据,交互式选择时请确认目标无误。删除知识库不会删除数据中心源文件;删除数据中心文件不会自动清除已导入知识库的索引。
 
 # 命令文档
 
@@ -309,6 +351,7 @@ ali ecs list --help
 # Command Topics
 
 * [`ali autocomplete`](docs/autocomplete.md) - Display autocomplete installation instructions.
+* [`ali bailian`](docs/bailian.md) - 管理百炼知识库与数据文件
 * [`ali bill`](docs/bill.md) - 查询和分析阿里云账单
 * [`ali bkt`](docs/bkt.md) - 管理 OSS 存储空间
 * [`ali config`](docs/config.md) - 管理阿里云 CLI 配置
@@ -361,7 +404,7 @@ npx oclif readme --multi
 ### 目录结构
 
 - `src/commands/`:命令定义,负责参数、Flag 与帮助文本,目录层级即命令层级
-- `src/lib/`:业务逻辑,按服务划分(`bill` / `bkt` / `ecs` / `img` / `nls` / `sgp` / `twu` / `config` / `client` / `logger` / `utils`)
+- `src/lib/`:业务逻辑,按服务划分(`bailian` / `bill` / `bkt` / `ecs` / `img` / `nls` / `sgp` / `twu` / `config` / `client` / `logger` / `utils`)
 - `src/hooks/init/`:oclif init 钩子,在命令执行前注入配置目录
 - `bin/`:CLI 入口(`run.js` 走编译产物,`dev.js` 走 ts-node)
 - `docs/`:由 `oclif readme` 自动生成的命令文档

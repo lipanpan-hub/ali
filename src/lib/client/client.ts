@@ -1,5 +1,5 @@
 import {ToolConfigManager} from '../config/index.js'
-import {getBssSdk, getEcsSdk, getNlsSdk, getOpenApiCore, getTingwuSdk, getVpcSdk} from './sdk.js'
+import {getBailianSdk, getBssSdk, getEcsSdk, getNlsSdk, getOpenApiCore, getTingwuSdk, getVpcSdk} from './sdk.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SdkClient = any
@@ -30,6 +30,16 @@ export function resetAliClient(): void {
 export interface ClientWithRegion {
   client: SdkClient
   region: string
+}
+
+export function createBailianClient(): ClientWithRegion | null {
+  const c = getConfig()
+  if (!c) return null
+  const {$OpenApiUtil} = getOpenApiCore()
+  const BailianClient = getBailianSdk().default
+  // 百炼知识库 API 仅部署在华北2(北京), endpoint 与 regionId 固定, 不读取配置地域
+  const config = new $OpenApiUtil.Config({...c.config, endpoint: 'bailian.cn-beijing.aliyuncs.com'})
+  return {client: new BailianClient(config), region: 'cn-beijing'}
 }
 
 export function createEcsClient(): ClientWithRegion | null {

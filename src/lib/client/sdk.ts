@@ -6,6 +6,19 @@ import {createRequire} from 'node:module'
 // 因此只在真正发起 API 调用时才 require, 命中后由 Node 的模块缓存复用。
 const require = createRequire(import.meta.url)
 
+// 百炼 SDK 的类型声明会级联引用 @darabonba/typescript, 其 websocket.d.ts 依赖未安装的 ws 类型,
+// 直接写 typeof import(...) 会让 tsc 解析该声明链并报错, 因此只声明运行期用到的构造签名
+interface BailianSdkModule {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  [key: string]: any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  default: new (config: any) => any
+}
+
+export function getBailianSdk(): BailianSdkModule {
+  return require('@alicloud/bailian20231229') as BailianSdkModule
+}
+
 export function getBssSdk(): typeof import('@alicloud/bssopenapi20171214') {
   
   return require('@alicloud/bssopenapi20171214')

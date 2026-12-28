@@ -8,6 +8,7 @@
   },
   "bugs": "https://github.com/lipanpan-hub/ali/issues",
   "dependencies": {
+    "@alicloud/bailian20231229": "^2.15.1",
     "@alicloud/bssopenapi20171214": "^4.1.1",
     "@alicloud/ecs20140526": "^7.7.5",
     "@alicloud/nls-filetrans-2018-08-17": "^1.0.0",
@@ -85,6 +86,15 @@
     "topicSeparator": " ",
     "nsisCustomization": "nsis/nsis.nsi",
     "topics": {
+      "bailian": {
+        "description": "管理百炼知识库与数据文件"
+      },
+      "bailian kb": {
+        "description": "管理百炼知识库"
+      },
+      "bailian file": {
+        "description": "管理百炼数据中心文件"
+      },
       "bill": {
         "description": "查询和分析阿里云账单"
       },
