@@ -5,7 +5,7 @@ import {BailianManager} from '../../../lib/bailian/bailian.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
 export default class BailianFileList extends BaseCommand {
-  static aliases = ['bailian:file:ls']
+  static aliases = ['blf:ls']
   static description = '列出百炼数据中心指定类目下的文件'
   static examples = [
     '<%= config.bin %> <%= command.id %>',

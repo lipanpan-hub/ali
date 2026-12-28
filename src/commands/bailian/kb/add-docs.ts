@@ -7,7 +7,7 @@ import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspac
 const PARSER_OPTIONS = ['AUTO_SELECT', 'DOCMIND', 'DOCMIND_DIGITAL', 'DOCMIND_LLM_VERSION', 'DASH_QWEN_VL_PARSER', 'DOCMIND_LLM_VERSION_MEDIA']
 
 export default class BailianKbAddDocs extends BaseCommand {
-  static aliases = ['bailian:kb:ad']
+  static aliases = ['bl:ad']
   static args = {
     indexId: Args.string({description: '知识库 ID (可选, 不提供则交互式选择)', required: false}),
   }

@@ -8,7 +8,7 @@ import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspac
 const PARSER_OPTIONS = ['AUTO_SELECT', 'DOCMIND', 'DOCMIND_DIGITAL', 'DOCMIND_LLM_VERSION', 'DASH_QWEN_VL_PARSER', 'DOCMIND_LLM_VERSION_MEDIA']
 
 export default class BailianFileAdd extends BaseCommand {
-  static aliases = ['bailian:file:up']
+  static aliases = ['blf:up']
   static args = {
     paths: Args.string({description: '本地文件路径 (可提供多个)', multiple: true, required: false}),
   }

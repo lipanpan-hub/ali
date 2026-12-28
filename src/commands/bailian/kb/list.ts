@@ -5,7 +5,7 @@ import {BailianManager} from '../../../lib/bailian/bailian.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
 export default class BailianKbList extends BaseCommand {
-  static aliases = ['bailian:kb:ls']
+  static aliases = ['bl:ls']
   static description = '列出百炼知识库'
   static examples = ['<%= config.bin %> <%= command.id %>', '<%= config.bin %> <%= command.id %> -n 企业帮助文档库']
   static flags = {

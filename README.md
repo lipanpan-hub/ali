@@ -304,8 +304,8 @@ ali bailian file del file_xxx
 - `ali nls t` = `ali nls trans`
 - `ali twu ta` = `ali twu task add`
 - `ali twu pl` / `pa` / `pg` / `pu` / `pd` = `phrase list` / `add` / `get` / `update` / `del`
-- `ali bailian kb ls` / `add` / `rm` / `sub` / `ad` / `j` / `q` / `ld` / `rd` = `list` / `create` / `del` / `submit` / `add-docs` / `job` / `retrieve` / `docs` / `doc-del`
-- `ali bailian file ls` / `up` / `rm` = `list` / `add` / `del`
+- `ali bl ls` / `add` / `rm` / `sub` / `ad` / `j` / `q` / `ld` / `rd` = `ali bailian kb list` / `create` / `del` / `submit` / `add-docs` / `job` / `retrieve` / `docs` / `doc-del`
+- `ali blf ls` / `up` / `rm` = `ali bailian file list` / `add` / `del`
 
 # Shell 自动补全
 

@@ -6,7 +6,7 @@ import {BailianManager} from '../../../lib/bailian/bailian.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
 export default class BailianKbDel extends BaseCommand {
-  static aliases = ['bailian:kb:rm']
+  static aliases = ['bl:rm']
   static args = {
     indexId: Args.string({description: '知识库 ID (可选, 不提供则交互式选择)', required: false}),
   }

@@ -6,7 +6,7 @@ import {BailianManager} from '../../../lib/bailian/bailian.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
 export default class BailianFileDel extends BaseCommand {
-  static aliases = ['bailian:file:rm']
+  static aliases = ['blf:rm']
   static args = {
     fileId: Args.string({description: '数据文件 ID (可选, 不提供则交互式选择)', required: false}),
   }

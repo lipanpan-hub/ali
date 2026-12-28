@@ -10,7 +10,7 @@ const EMBEDDING_MODEL_OPTIONS = ['text-embedding-v4', 'text-embedding-v3']
 const RERANK_MODEL_OPTIONS = ['qwen3-rerank', 'qwen3-rerank-hybrid', 'gte-rerank', 'gte-rerank-hybrid']
 
 export default class BailianKbCreate extends BaseCommand {
-  static aliases = ['bailian:kb:add']
+  static aliases = ['bl:add']
   static description = '创建百炼知识库 (可上传本地文件或指定已有文件/类目作为数据源, 默认自动提交索引任务并等待完成)'
   static examples = [
     '<%= config.bin %> <%= command.id %>',
