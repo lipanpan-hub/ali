@@ -3,6 +3,7 @@ import {Flags} from '@oclif/core'
 
 import {BaseCommand} from '../base-command.js'
 import {type BailianManager} from './bailian.js'
+import {CategoryPicker} from './category-picker.js'
 import {BailianError} from './errors.js'
 import {isInteractive} from './interactive.js'
 
@@ -88,7 +89,7 @@ export abstract class BailianCommand extends BaseCommand {
     if (fromFlag) return fromFlag
     if (!isInteractive()) return undefined
 
-    const category = await manager.selectCategory(workspaceId, message)
+    const category = await new CategoryPicker(manager, workspaceId).pick(message)
     if (!category.categoryId) throw new BailianError('所选类目缺少 ID')
     return category.categoryId
   }

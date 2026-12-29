@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 import BailianCategoryList from '../../../src/commands/bailian/category/list.js'
+import BailianFileList from '../../../src/commands/bailian/file/list.js'
 import BailianKbAddDocs from '../../../src/commands/bailian/kb/add-docs.js'
 import BailianKbDocDel from '../../../src/commands/bailian/kb/doc-del.js'
 import BailianKbList from '../../../src/commands/bailian/kb/list.js'
@@ -279,6 +280,138 @@ describe('bailian', () => {
     }
 
     expect(received).to.deep.include({datasetName: '已存库'})
+  })
+  // #endregion
+
+  // #region 交互式选择类目
+  it('能选到自建数据集里的类目', async () => {
+    new DatasetNameStore(ToolConfigManager.resolve(), 'llm-dataset').add('资料库')
+    let received: unknown
+    stubMethod('getConnectorId', async () => 'conn_1')
+    // 实测: 不带 connectorId 时接口不返回自建数据集的类目
+    stubMethod('getCategories', async (_workspaceId, filter) =>
+      (filter as undefined | {connectorId?: string})?.connectorId
+        ? [{categoryId: 'cate_in_dataset', categoryName: '产品'}]
+        : [],
+    )
+    stubMethod('listFiles', async (_workspaceId, options) => {
+      received = options
+    })
+
+    const pressEnter = setInterval(() => process.stdin.emit('keypress', '\r', {name: 'return'}), 100)
+    try {
+      await withTerminal(true, async () => {
+        await BailianFileList.run(['-w', 'llm-dataset'], OCLIF_ROOT)
+      })
+    } finally {
+      clearInterval(pressEnter)
+    }
+
+    expect(received).to.deep.include({categoryId: 'cate_in_dataset'})
+  })
+
+  // 依次等待提示出现后发送按键, 返回期间的全部终端输出
+  async function answerPrompts(
+    steps: Array<{keys: Array<[string, string]>; waitFor: string}>,
+    action: () => Promise<unknown>,
+  ): Promise<string> {
+    const originalWrite = process.stdout.write
+    let output = ''
+    let pendingOutput = ''
+    let stepIndex = 0
+    process.stdout.write = ((chunk: unknown) => {
+      output += String(chunk)
+      pendingOutput += String(chunk)
+      return true
+    }) as typeof process.stdout.write
+    const timer = setInterval(() => {
+      const step = steps[stepIndex]
+      if (!step || !pendingOutput.includes(step.waitFor)) return
+      stepIndex++
+      pendingOutput = ''
+      for (const [character, keyName] of step.keys) {
+        process.stdin.emit('keypress', character, {name: keyName})
+      }
+    }, 50)
+
+    try {
+      await withTerminal(true, async () => {
+        await action()
+      })
+    } finally {
+      clearInterval(timer)
+      process.stdout.write = originalWrite
+    }
+
+    return output
+  }
+
+  const ENTER: [string, string] = ['\r', 'return']
+  const DOWN: [string, string] = ['', 'down']
+
+  // 不带 connectorId 返回 cate_unscoped, 数据集内返回 cate_in_dataset
+  function stubCategorySources(): {getCategoryId: () => unknown} {
+    let listedCategoryId: unknown
+    stubMethod('getConnectorId', async (_workspaceId, datasetName) => {
+      if (datasetName === '已删除库') throw new BailianError('Connector not found.')
+      return 'conn_1'
+    })
+    stubMethod('getCategories', async (_workspaceId, filter) =>
+      (filter as undefined | {connectorId?: string})?.connectorId
+        ? [{categoryId: 'cate_in_dataset', categoryName: '产品'}]
+        : [{categoryId: 'cate_unscoped', categoryName: '默认类目', isDefault: true}],
+    )
+    stubMethod('listFiles', async (_workspaceId, options) => {
+      listedCategoryId = (options as {categoryId: string}).categoryId
+    })
+    return {getCategoryId: () => listedCategoryId}
+  }
+
+  async function runFileList(workspaceId: string): Promise<void> {
+    await BailianFileList.run(['-w', workspaceId], OCLIF_ROOT)
+  }
+
+  it('上次使用的类目置顶, 回车即复用', async () => {
+    new DatasetNameStore(ToolConfigManager.resolve(), 'llm-recent').add('资料库')
+    const {getCategoryId} = stubCategorySources()
+
+    // 第一次向下选中数据集里的类目, 第二次直接回车
+    await answerPrompts([{keys: [DOWN, ENTER], waitFor: '资料库 / 产品'}], () => runFileList('llm-recent'))
+    expect(getCategoryId()).to.equal('cate_in_dataset')
+    const output = await answerPrompts([{keys: [ENTER], waitFor: '上次使用'}], () => runFileList('llm-recent'))
+    expect(output).to.contain('资料库 / 产品 (上次使用)')
+    expect(getCategoryId()).to.equal('cate_in_dataset')
+  })
+
+  it('已删除的数据集跳过, 其余类目仍可选', async () => {
+    new DatasetNameStore(ToolConfigManager.resolve(), 'llm-stale').add('已删除库')
+    const {getCategoryId} = stubCategorySources()
+    const output = await answerPrompts([{keys: [ENTER], waitFor: '添加其他数据集'}], () => runFileList('llm-stale'))
+    expect(output).to.contain('跳过数据集 "已删除库"')
+    expect(getCategoryId()).to.equal('cate_unscoped')
+  })
+
+  it('在列表里添加数据集后可选其类目, 查不到的名称不保存', async () => {
+    const {getCategoryId} = stubCategorySources()
+    const typeName = (name: string): Array<[string, string]> => [
+      ...[...name].map((character): [string, string] => [character, character]),
+      ENTER,
+    ]
+    const askName = '请输入数据集名称'
+
+    await answerPrompts(
+      [
+        {keys: [DOWN, ENTER], waitFor: '添加其他数据集'},
+        {keys: typeName('已删除库'), waitFor: askName},
+        {keys: [DOWN, ENTER], waitFor: '添加其他数据集'},
+        {keys: typeName('新库'), waitFor: askName},
+        {keys: [DOWN, ENTER], waitFor: '新库 / 产品'},
+      ],
+      () => runFileList('llm-add'),
+    )
+
+    expect(new DatasetNameStore(ToolConfigManager.resolve(), 'llm-add').list()).to.deep.equal(['新库'])
+    expect(getCategoryId()).to.equal('cate_in_dataset')
   })
   // #endregion
 

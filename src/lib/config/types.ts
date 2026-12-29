@@ -20,6 +20,8 @@ export interface Profile extends NamedProfile {
   bailian_dataset_names?: Record<string, string[]>
   // 提交过的百炼索引任务 (按业务空间 -> 知识库 ID 分组)
   bailian_index_jobs?: Record<string, Record<string, BailianJobRecord[]>>
+  // 上次交互式选择的百炼类目 ID, 键为业务空间 ID
+  bailian_recent_category_ids?: Record<string, string>
   // 百炼业务空间 ID, 缺省时百炼相关命令会交互式询问
   bailian_workspace_id?: string
   language: string
