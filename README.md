@@ -117,6 +117,7 @@ profiles:
 - `nls_app_keys`:智能语音服务的项目 AppKey 列表,`ali nls trans` 未传 `-k` 时从这里交互式选择
 - `tingwu_app_keys`:通义听悟的项目 AppKey 列表,`ali twu task add` 未传 `-k` 时从这里交互式选择
 - `oss_bkt_binding`:本地目录与存储桶的绑定关系,由 `ali bkt binding add` 写入
+- `bailian_dataset_names`:`bailian category list` 查询成功过的数据集名称(按业务空间 ID 分组,自动维护)
 - `bailian_workspace_id`:百炼业务空间 ID(可选),百炼命令未传 `-w` 且未设置环境变量 `BAILIAN_WORKSPACE_ID` 时读取;首次交互输入后会询问是否保存到当前配置
 
 ### 多配置切换
@@ -285,7 +286,11 @@ ali bailian kb del <indexId>
 ali bailian kb doc-del <indexId> -d file_xxx
 
 # 数据中心文件: 列举 / 上传 / 删除
-ali bailian file list -c default
+# 按数据集名称查类目 ID (不同数据集下可能有同名类目)
+ali bailian category list -d 产品资料库 -n 产品介绍
+# 省略 -d: 从查询成功过的数据集名称中选择
+ali bailian category list
+ali bailian file list
 ali bailian file add ./docs/a.pdf --parser AUTO_SELECT
 ali bailian file del file_xxx
 ```
@@ -306,6 +311,7 @@ ali bailian file del file_xxx
 - `ali twu pl` / `pa` / `pg` / `pu` / `pd` = `phrase list` / `add` / `get` / `update` / `del`
 - `ali bl ls` / `add` / `rm` / `sub` / `ad` / `j` / `q` / `ld` / `rd` = `ali bailian kb list` / `create` / `del` / `submit` / `add-docs` / `job` / `retrieve` / `docs` / `doc-del`
 - `ali blf ls` / `up` / `rm` = `ali bailian file list` / `add` / `del`
+- `ali blc ls` = `ali bailian category list`
 
 # Shell 自动补全
 

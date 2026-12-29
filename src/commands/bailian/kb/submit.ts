@@ -1,10 +1,10 @@
 import {Args, Flags} from '@oclif/core'
 
-import {BaseCommand} from '../../../lib/base-command.js'
 import {BailianManager} from '../../../lib/bailian/bailian.js'
+import {BailianCommand} from '../../../lib/bailian/command.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
-export default class BailianKbSubmit extends BaseCommand {
+export default class BailianKbSubmit extends BailianCommand {
   static aliases = ['bl:sub']
   static args = {
     indexId: Args.string({description: '知识库 ID (可选, 不提供则交互式选择)', required: false}),
@@ -18,22 +18,14 @@ export default class BailianKbSubmit extends BaseCommand {
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(BailianKbSubmit)
+
     const workspaceId = await resolveWorkspaceId(flags['workspace-id'])
-    if (!workspaceId) return
-
     const manager = new BailianManager()
-    let indexId = args.indexId?.trim()
-    if (!indexId) {
-      const selected = await manager.selectIndex(workspaceId, '搜索并选择要提交索引任务的知识库')
-      if (!selected?.id) return
-      indexId = selected.id
-    }
-
-    if (!indexId) return
+    const {id: indexId} = await this.resolveIndex(manager, workspaceId, args.indexId, '搜索并选择要提交索引任务的知识库')
 
     const job = await manager.submitIndexJob(workspaceId, indexId)
-    if (!job) return
     this.log(`索引任务已提交: ${job.jobId}`)
+
     if (flags['no-wait']) {
       this.log(`稍后可执行: ${this.config.bin} bailian kb job ${indexId} ${job.jobId}`)
       return

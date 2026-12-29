@@ -1,11 +1,12 @@
 import * as inquirer from '@inquirer/prompts'
 import {Args, Flags} from '@oclif/core'
 
-import {BaseCommand} from '../../../lib/base-command.js'
 import {BailianManager} from '../../../lib/bailian/bailian.js'
+import {BailianCommand, yesFlag} from '../../../lib/bailian/command.js'
+import {BailianError} from '../../../lib/bailian/errors.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
-export default class BailianKbDocDel extends BaseCommand {
+export default class BailianKbDocDel extends BailianCommand {
   static aliases = ['bl:rd']
   static args = {
     indexId: Args.string({description: '知识库 ID (可选, 不提供则交互式选择)', required: false}),
@@ -14,29 +15,25 @@ export default class BailianKbDocDel extends BaseCommand {
   static examples = [
     '<%= config.bin %> <%= command.id %>',
     '<%= config.bin %> <%= command.id %> jkurxhxxxx -d file_xxx',
+    '<%= config.bin %> <%= command.id %> jkurxhxxxx -d file_xxx,file_yyy --yes',
   ]
   static flags = {
-    'doc-ids': Flags.string({char: 'd', description: '要删除的文档 ID (可多次指定)', multiple: true}),
+    'doc-ids': Flags.string({
+      char: 'd',
+      description: '要删除的文档 ID (可多次指定, 或用英文逗号分隔)',
+      multiple: true,
+      multipleNonGreedy: true,
+    }),
     'workspace-id': workspaceIdFlag,
+    yes: yesFlag,
   }
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(BailianKbDocDel)
+
     const workspaceId = await resolveWorkspaceId(flags['workspace-id'])
-    if (!workspaceId) return
-
     const manager = new BailianManager()
-
-    // #region 选择知识库
-    let indexId = args.indexId?.trim()
-    if (!indexId) {
-      const selected = await manager.selectIndex(workspaceId, '搜索并选择知识库')
-      if (!selected?.id) return
-      indexId = selected.id
-    }
-
-    if (!indexId) return
-    // #endregion
+    const {id: indexId} = await this.resolveIndex(manager, workspaceId, args.indexId, '搜索并选择知识库')
 
     // #region 确定要删除的文档 ID
     const docIds = (flags['doc-ids'] ?? [])
@@ -45,44 +42,49 @@ export default class BailianKbDocDel extends BaseCommand {
       .filter(Boolean)
 
     if (docIds.length === 0) {
-      const documents = await manager.getIndexDocuments(workspaceId, indexId)
-      const deletable = documents.filter((doc) => doc.status === 'FINISH' || doc.status === 'INSERT_ERROR')
-      if (deletable.length === 0) {
-        this.log('该知识库下没有可删除的文档 (仅 FINISH 或 INSERT_ERROR 状态可删除)')
-        return
-      }
-
-      if (!process.stdin.isTTY) {
-        this.log('请通过 --doc-ids 指定要删除的文档 ID')
-        return
-      }
-
-      const selectedIds = await inquirer.checkbox({
-        choices: deletable.map((doc) => ({
-          name: `${doc.name ?? '-'} [${doc.status ?? '-'}] ${doc.id ?? ''}`,
-          value: doc.id ?? '',
-        })),
-        message: '选择要删除的文档 (空格勾选, 回车确认):',
-        required: true,
-      })
+      const selectedIds = await this.selectDocumentIds(manager, workspaceId, indexId)
       docIds.push(...selectedIds)
     }
 
     if (docIds.length === 0) return
     // #endregion
 
-    const yes = await inquirer.confirm({
-      default: false,
-      message: `确认要从知识库 ${indexId} 删除以下 ${docIds.length} 个文档吗? 此操作不可恢复。\n${docIds.join('\n')}`,
-    })
-    if (!yes) {
-      this.log('取消删除操作')
-      return
+    // #region 确认并删除
+    const isConfirmed = await this.confirmDanger(
+      `确认要从知识库 ${indexId} 删除以下 ${docIds.length} 个文档吗? 此操作不可恢复。\n${docIds.join('\n')}`,
+      flags.yes,
+    )
+    if (!isConfirmed) return
+
+    const deletedIds = await manager.deleteIndexDocuments(workspaceId, indexId, docIds)
+    if (deletedIds.length > 0) {
+      this.log(`已删除 ${deletedIds.length} 个文档: ${deletedIds.join(', ')}`)
     }
 
-    const deleted = await manager.deleteIndexDocuments(workspaceId, indexId, docIds)
-    if (deleted.length > 0) {
-      this.log(`已删除 ${deleted.length} 个文档: ${deleted.join(', ')}`)
+    const remainingIds = docIds.filter((id) => !deletedIds.includes(id))
+    if (remainingIds.length > 0) {
+      throw new BailianError(`以下文档未被删除 (请检查 ID 与文档状态): ${remainingIds.join(', ')}`)
     }
+    // #endregion
+  }
+
+  private async selectDocumentIds(manager: BailianManager, workspaceId: string, indexId: string): Promise<string[]> {
+    if (!process.stdin.isTTY) throw new BailianError('非交互环境下请通过 --doc-ids 指定要删除的文档 ID')
+
+    const documents = await manager.getIndexDocuments(workspaceId, indexId)
+    const deletable = documents.filter((doc) => (doc.status === 'FINISH') || (doc.status === 'INSERT_ERROR'))
+    if (deletable.length === 0) {
+      this.log('该知识库下没有可删除的文档 (仅 FINISH 或 INSERT_ERROR 状态可删除)')
+      return []
+    }
+
+    return inquirer.checkbox({
+      choices: deletable.map((doc) => ({
+        name: `${doc.name ?? '-'} [${doc.status ?? '-'}] ${doc.id ?? ''}`,
+        value: doc.id ?? '',
+      })),
+      message: '选择要删除的文档 (空格勾选, 回车确认):',
+      required: true,
+    })
   }
 }

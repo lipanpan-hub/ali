@@ -17,3 +17,4 @@ demo/*
 # 账单导出数据
 bill-*.json
 bill-*.csv
+testmp

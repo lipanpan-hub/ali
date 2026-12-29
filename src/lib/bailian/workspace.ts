@@ -2,6 +2,7 @@ import * as inquirer from '@inquirer/prompts'
 import {Flags} from '@oclif/core'
 
 import {ToolConfigManager} from '../config/index.js'
+import {BailianError} from './errors.js'
 
 export const workspaceIdFlag = Flags.string({
   char: 'w',
@@ -14,7 +15,7 @@ export const workspaceIdFlag = Flags.string({
  * 优先级: 命令行 --workspace-id > 环境变量 BAILIAN_WORKSPACE_ID > 当前配置档案 >
  * 交互式输入(交互模式下询问是否保存到当前配置档案)。
  */
-export async function resolveWorkspaceId(flagValue?: string): Promise<null | string> {
+export async function resolveWorkspaceId(flagValue?: string): Promise<string> {
   const fromFlag = flagValue?.trim()
   if (fromFlag) return fromFlag
 
@@ -26,8 +27,7 @@ export async function resolveWorkspaceId(flagValue?: string): Promise<null | str
   if (saved) return saved
 
   if (!process.stdin.isTTY) {
-    console.log('缺少百炼业务空间 ID, 请通过 --workspace-id 指定, 或设置环境变量 BAILIAN_WORKSPACE_ID。')
-    return null
+    throw new BailianError('缺少百炼业务空间 ID, 请通过 --workspace-id 指定, 或设置环境变量 BAILIAN_WORKSPACE_ID。')
   }
 
   const input = (
@@ -36,8 +36,6 @@ export async function resolveWorkspaceId(flagValue?: string): Promise<null | str
       validate: (value) => value.trim().length > 0 || '业务空间 ID 不能为空',
     })
   ).trim()
-  if (!input) return null
-
   const save = await inquirer.confirm({default: true, message: '是否将业务空间 ID 保存到当前配置档案?'})
   if (save) {
     const ok = configManager.updateCurrentProfile({bailian_workspace_id: input}) // eslint-disable-line camelcase

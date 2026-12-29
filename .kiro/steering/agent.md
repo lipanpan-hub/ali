@@ -10,3 +10,15 @@
 - 任务异步: createTask 只是提交，返回 taskId；结果要用 getTaskInfo 轮询 taskStatus 到 COMPLETED，再从 data.result.transcription(一个下载 URL)拿 JSON。
 - SDK 真实 bug(实测): getTranscriptionPhrases 解析返回会崩。服务端返回的 wordWeights 是 JSON 对象，但 SDK 把该字段类型声明成 string，@darabonba/typescript 的 cast 做强类型校验，object≠string 直接抛 "type of wordWeights is mismatch"。只要词表非空，官方 get 方法必崩。规避: 用底层 client.callApi(params, req, runtime) 拿原始 body(字段是大驼峰 Data/Phrases/WordWeights)，绕过 cast。list 方法不含 wordWeights 字段所以正常。
 - 验证写操作类示例(创建词表/任务)后要清理: 列举 listTranscriptionPhrases -> 逐个 deleteTranscriptionPhrases -> 再列举确认归零，否则会在账号里留残留资源。
+
+
+## @alicloud/bailian20231229(百炼知识库)已踩过的坑
+
+- 业务失败不抛异常(实测 2.15.1): HTTP 200，错误在 body 里；知识库接口返回 {code:"Index.NoWorkspacePermissions",status:"403"} 且没有 success 字段。必须同时判断 success 与 status，已封装在 BailianManager.call()。
+- 当前本机默认档案的 AK 已能访问配置里的业务空间(listCategory / listFile / listIndices 均实测 200，此前的 403/401 已解除)；只读探测用 testmp/probe-bailian.mjs。
+- ListFile 只认 WorkspaceId + CategoryId，没有数据集 ID(ConnectorId)参数；ConnectorId 只出现在 ListCategory / AddCategory 等接口。
+- categoryId 传 'default' 不一定指向默认类目: 本账号实测 listFile('default') 返回 0 个文件，用 listCategory 里 isDefault=true 的真实 cate_ ID 返回 1 个文件。上传接口传 'default' 的落点未验证。已用 BailianManager.resolveCategoryId() 把缺省值和 'default' 换成真实 ID，新增类目相关调用要先经过它。
+- 按名称找类目的链路(文档/SDK 确认, 尚未用真实数据集实测): GetConnector(ConnectorName) -> ConnectorId -> ListCategory(ConnectorId, CategoryName)。没有"列出全部数据集"接口(官方接口清单与实测确认: GetConnector 必须带 ID 或名称；listConnector2Instance 是应用连接实例列表, 不是数据集, 注意方法名 Instance 首字母大写)；ListCategory 返回里不带 ConnectorId。不传 ConnectorId 时覆盖哪些数据集未确认。已实现为 `bailian category list -d <名称>`，查询成功的名称存到档案的 bailian_dataset_names(按业务空间分组, DatasetNameStore)；数据集不存在时 GetConnector 返回 200 + {status:"400",message:"Connector not found."}(实测)，成功路径待真实数据集验证(testmp/probe-bailian-connector.mjs <名称>)。
+- execute_pwsh 里在一条命令中串联 npm/node 多步时，出现过后续步骤无输出、退出码仍为 0；构建、lint、运行分开调用，npm/npx 用 npm.cmd/npx.cmd。
+- 本地运行命令用 bin/run.js; bin/dev.js 实测报 "配置目录尚未初始化"。
+- oclif 的 multiple: true flag 会吞掉后面的位置参数，带位置参数的命令要加 multipleNonGreedy: true。

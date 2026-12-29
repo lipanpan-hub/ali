@@ -15,6 +15,8 @@ export interface OssBktBinding {
 export interface Profile extends NamedProfile {
   access_key_id: string
   access_key_secret: string
+  // 查询过的百炼数据集名称, 键为业务空间 ID
+  bailian_dataset_names?: Record<string, string[]>
   // 百炼业务空间 ID, 缺省时百炼相关命令会交互式询问
   bailian_workspace_id?: string
   language: string

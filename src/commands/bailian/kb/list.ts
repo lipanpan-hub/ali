@@ -1,10 +1,10 @@
 import {Flags} from '@oclif/core'
 
-import {BaseCommand} from '../../../lib/base-command.js'
 import {BailianManager} from '../../../lib/bailian/bailian.js'
+import {BailianCommand} from '../../../lib/bailian/command.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
-export default class BailianKbList extends BaseCommand {
+export default class BailianKbList extends BailianCommand {
   static aliases = ['bl:ls']
   static description = '列出百炼知识库'
   static examples = ['<%= config.bin %> <%= command.id %>', '<%= config.bin %> <%= command.id %> -n 企业帮助文档库']
@@ -15,9 +15,8 @@ export default class BailianKbList extends BaseCommand {
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(BailianKbList)
-    const workspaceId = await resolveWorkspaceId(flags['workspace-id'])
-    if (!workspaceId) return
 
+    const workspaceId = await resolveWorkspaceId(flags['workspace-id'])
     await new BailianManager().listIndices(workspaceId, {indexName: flags.name})
   }
 }

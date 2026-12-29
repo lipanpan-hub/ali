@@ -95,6 +95,9 @@
       "bailian file": {
         "description": "管理百炼数据中心文件"
       },
+      "bailian category": {
+        "description": "查询百炼数据中心类目"
+      },
       "bill": {
         "description": "查询和分析阿里云账单"
       },
