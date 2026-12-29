@@ -672,14 +672,14 @@ export class BailianManager {
       return
     }
 
-    const idWidth = 32
     const nameWidth = 32
     const typeWidth = 10
     const statusWidth = 14
     const sizeWidth = 12
     const timeWidth = 22
+    // ID 列宽设为 null 按内容自适应, 避免截断后无法复制
     const table = new Table({
-      colWidths: [idWidth, nameWidth, typeWidth, statusWidth, sizeWidth, timeWidth],
+      colWidths: [null, nameWidth, typeWidth, statusWidth, sizeWidth, timeWidth],
       head: ['文档 ID', '名称', '类型', '状态', '大小', '导入时间'],
       wordWrap: true,
     })
@@ -917,14 +917,13 @@ export class BailianManager {
       return
     }
 
-    const idWidth = 40
     const nameWidth = 28
     const typeWidth = 10
-    const statusWidth = 14
     const sizeWidth = 12
     const timeWidth = 22
+    // ID 与状态列宽设为 null 按内容自适应, 避免被截断
     const table = new Table({
-      colWidths: [idWidth, nameWidth, typeWidth, statusWidth, sizeWidth, timeWidth],
+      colWidths: [null, nameWidth, typeWidth, null, sizeWidth, timeWidth],
       head: ['文件 ID', '名称', '类型', '状态', '大小', '创建时间'],
       wordWrap: true,
     })
