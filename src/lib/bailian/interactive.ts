@@ -2,18 +2,17 @@ import {readdirSync, statSync} from 'node:fs'
 import {join} from 'node:path'
 
 import {BailianError} from './errors.js'
-import {PARSER_OPTIONS, QWEN_VL_PARSER} from './parser-flags.js'
+import {DEFAULT_QWEN_VL_MODEL, PARSER_OPTIONS, QWEN_VL_PARSER} from './parser-flags.js'
 
 // 交互式选择中代表 "手动输入" 的哨兵值
 export const MANUAL_CHOICE = '__manual__'
 
 const MAX_SCAN_FILES = 500
-const DEFAULT_QWEN_VL_MODEL = 'qwen-vl-max'
 const SKIPPED_DIRS = new Set(['node_modules'])
 
 const PARSER_DESCRIPTIONS: Record<string, string> = {
   AUTO_SELECT: '自动选择解析器 (默认)',
-  DASH_QWEN_VL_PARSER: '通义千问 VL 视觉解析 (可指定模型与提示词)',
+  DASH_QWEN_VL_PARSER: '通义千问 VL 视觉解析 (需填写提示词, 可指定模型)',
   DOCMIND: '文档智能解析',
   DOCMIND_DIGITAL: '文档智能解析 (数字版)',
   DOCMIND_LLM_VERSION: '文档智能解析 (LLM 版)',
@@ -133,11 +132,16 @@ export interface ParserOptionInput {
 }
 
 /**
- * 交互式补齐本地文件上传的解析参数。
+ * 交互式补齐文件的解析参数。
  * 非交互环境原样返回, 由 BailianManager 使用默认解析器 AUTO_SELECT。
+ * 接口要求 Qwen VL 解析必须带提示词, 缺少时在上传前报错。
  */
 export async function resolveParserOptions(input: ParserOptionInput): Promise<ParserOptionInput> {
-  if (!isInteractive()) return input
+  if (!isInteractive()) {
+    const isMissingPrompt = (input.parser === QWEN_VL_PARSER) && !input.parserPrompt?.trim()
+    if (isMissingPrompt) throw new BailianError(`解析器 ${QWEN_VL_PARSER} 要求提示词, 请通过 --parser-prompt 指定`)
+    return input
+  }
 
   const {parserModel, parserPrompt} = input
   let {parser} = input
@@ -167,14 +171,14 @@ export async function resolveParserOptions(input: ParserOptionInput): Promise<Pa
       })
     ).trim()
   const prompt =
-    parserPrompt === undefined
-      ? (
-          await inquirer.input({
-            message: '请输入 Qwen VL 解析提示词 (留空则不使用):',
-          })
-        ).trim()
-      : parserPrompt
-  return {parser, parserModel: model, parserPrompt: prompt || undefined}
+    parserPrompt?.trim() ||
+    (
+      await inquirer.input({
+        message: '请输入 Qwen VL 解析提示词:',
+        validate: (value) => value.trim().length > 0 || '解析提示词不能为空',
+      })
+    ).trim()
+  return {parser, parserModel: model, parserPrompt: prompt}
 }
 
 /**

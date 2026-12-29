@@ -16,7 +16,7 @@ export default class BailianFileAdd extends BailianCommand {
   static examples = [
     '<%= config.bin %> <%= command.id %> ./docs/product.pdf',
     '<%= config.bin %> <%= command.id %> ./a.pdf ./b.docx -c cate_xxx',
-    '<%= config.bin %> <%= command.id %> ./scan.png --parser DASH_QWEN_VL_PARSER --parser-model qwen-vl-max',
+    '<%= config.bin %> <%= command.id %> ./scan.png --parser DASH_QWEN_VL_PARSER --parser-prompt "描述图片内容"',
   ]
   static flags = {
     'category-id': Flags.string({char: 'c', description: '目标类目 ID (未指定时交互式选择, 非交互使用默认类目)'}),

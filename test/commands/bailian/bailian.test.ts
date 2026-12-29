@@ -11,6 +11,7 @@ import BailianKbList from '../../../src/commands/bailian/kb/list.js'
 import {BailianManager} from '../../../src/lib/bailian/bailian.js'
 import {DatasetNameStore} from '../../../src/lib/bailian/dataset-store.js'
 import {BailianError} from '../../../src/lib/bailian/errors.js'
+import {resolveParserOptions} from '../../../src/lib/bailian/interactive.js'
 import {ToolConfigManager} from '../../../src/lib/config/index.js'
 
 const WORKSPACE_ID = 'llm-test'
@@ -412,6 +413,27 @@ describe('bailian', () => {
 
     expect(new DatasetNameStore(ToolConfigManager.resolve(), 'llm-add').list()).to.deep.equal(['新库'])
     expect(getCategoryId()).to.equal('cate_in_dataset')
+  })
+  // #endregion
+
+  // #region 解析器参数
+  it('交互选 Qwen VL 时提示词不能留空', async () => {
+    let parserOptions: unknown
+    const typeText = (text: string): Array<[string, string]> => [
+      ...[...text].map((character): [string, string] => [character, character]),
+      ENTER,
+    ]
+    await answerPrompts(
+      [
+        {keys: [ENTER], waitFor: '解析模型'},
+        {keys: [ENTER], waitFor: '解析提示词'},
+        {keys: typeText('describe'), waitFor: '不能为空'},
+      ],
+      async () => {
+        parserOptions = await resolveParserOptions({parser: 'DASH_QWEN_VL_PARSER'})
+      },
+    )
+    expect(parserOptions).to.include({parserModel: 'qwen3-vl-plus', parserPrompt: 'describe'})
   })
   // #endregion
 

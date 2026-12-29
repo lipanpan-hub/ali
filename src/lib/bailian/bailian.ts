@@ -10,12 +10,11 @@ import {getBailianSdk} from '../client/sdk.js'
 import {CategoryPicker} from './category-picker.js'
 import {BailianError} from './errors.js'
 import {isInteractive, pickLocalFiles, resolveParserOptions} from './interactive.js'
+import {DEFAULT_QWEN_VL_MODEL, QWEN_VL_PARSER} from './parser-flags.js'
 
 // 默认类目的别名, 调接口前需换成真实类目 ID
 const DEFAULT_CATEGORY_ALIAS = 'default'
 const DEFAULT_PARSER = 'AUTO_SELECT'
-const QWEN_VL_PARSER = 'DASH_QWEN_VL_PARSER'
-const DEFAULT_QWEN_VL_MODEL = 'qwen-vl-max'
 const FAILED_DOCUMENT_STATUSES = new Set(['INSERT_ERROR', 'PARSE_FAILED'])
 const FILE_PARSE_INTERVAL_MS = 3000
 const INDEX_JOB_INTERVAL_MS = 5000
