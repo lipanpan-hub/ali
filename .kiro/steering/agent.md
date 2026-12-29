@@ -18,9 +18,19 @@
 - 当前本机默认档案的 AK 已能访问配置里的业务空间(listCategory / listFile / listIndices 均实测 200，此前的 403/401 已解除)；只读探测用 testmp/probe-bailian.mjs。
 - ListFile 只认 WorkspaceId + CategoryId，没有数据集 ID(ConnectorId)参数；ConnectorId 只出现在 ListCategory / AddCategory 等接口。
 - categoryId 传 'default' 不一定指向默认类目: 本账号实测 listFile('default') 返回 0 个文件，用 listCategory 里 isDefault=true 的真实 cate_ ID 返回 1 个文件。上传接口传 'default' 的落点未验证。已用 BailianManager.resolveCategoryId() 把缺省值和 'default' 换成真实 ID，新增类目相关调用要先经过它。
-- 按名称找类目的链路(文档/SDK 确认, 尚未用真实数据集实测): GetConnector(ConnectorName) -> ConnectorId -> ListCategory(ConnectorId, CategoryName)。没有"列出全部数据集"接口(官方接口清单与实测确认: GetConnector 必须带 ID 或名称；listConnector2Instance 是应用连接实例列表, 不是数据集, 注意方法名 Instance 首字母大写)；ListCategory 返回里不带 ConnectorId。不传 ConnectorId 时不会返回自建数据集的类目(本账号实测: 2 个自建数据集的 3 个类目、共 16 个文件全部缺失, 见 testmp/probe-bailian-category.mjs)；只读 GetConnector + ListCategory(ConnectorId) 链路已用真实数据集验证成功。已实现为 `bailian category list -d <名称>`，查询成功的名称存到档案的 bailian_dataset_names(按业务空间分组, DatasetNameStore)；数据集不存在时 GetConnector 返回 200 + {status:"400",message:"Connector not found."}(实测)，成功路径待真实数据集验证(testmp/probe-bailian-connector.mjs <名称>)。
+- 按名称找类目的链路(文档/SDK 确认, 尚未用真实数据集实测): GetConnector(ConnectorName) -> ConnectorId -> ListCategory(ConnectorId, CategoryName)。没有"列出全部数据集"接口(官方接口清单与实测确认: GetConnector 必须带 ID 或名称；listConnector2Instance 是应用连接实例列表, 不是数据集, 注意方法名 Instance 首字母大写)；ListCategory 返回里不带 ConnectorId。不传 ConnectorId 时不会返回自建数据集的类目(本账号实测: 2 个自建数据集的 3 个类目、共 16 个文件全部缺失, 见 testmp/probe-bailian-category.mjs)；只读 GetConnector + ListCategory(ConnectorId) 链路已用真实数据集验证成功。已实现为 `bailian category list -d <名称>`，查询成功的名称存到档案的 bailian_dataset_names(按业务空间分组, DatasetNameStore)；数据集不存在时 GetConnector 返回 200 + {status:"400",message:"Connector not found."}(实测)，成功路径已用临时数据集验证。
 - 交互式类目选择统一走 CategoryPicker(src/lib/bailian/category-picker.ts)；真实账号只读验证交互用 testmp/drive-category-picker.mjs。
-- Kiro 安全策略拦截过 `bailian file add`(向阿里云上传文件, 实测 1 次)，被拦后不要换方式绕过，把命令交给用户自己执行。因此"上传到自建数据集类目 / 用其创建知识库"尚未验证。
+- Kiro 安全策略拦截过 `bailian file add`(向阿里云上传文件, 实测 1 次)，被拦后不要换方式绕过，把命令交给用户自己执行。用户明确允许创建临时资源后，上传虚构测试文件未被拦截。"上传到自建数据集类目"尚未验证；按文件 ID 创建知识库已验证。
 - execute_pwsh 里在一条命令中串联 npm/node 多步时，出现过后续步骤无输出、退出码仍为 0；构建、lint、运行分开调用，npm/npx 用 npm.cmd/npx.cmd。
 - 本地运行命令用 bin/run.js; bin/dev.js 实测报 "配置目录尚未初始化"。
 - oclif 的 multiple: true flag 会吞掉后面的位置参数，带位置参数的命令要加 multipleNonGreedy: true。
+
+- 百炼服务类按领域拆分: 公共请求与错误处理在 src/lib/bailian/api.ts 的 BailianApi, 切片/数据集/解析设置分别在 chunk.ts / dataset.ts / parser-setting.ts, 类目/文件/知识库仍在 bailian.ts。
+- `file import-oss` 只验证过未授权的报错路径(账号未给百炼授权 OSS), 导入成功的返回结构未实测。
+- DASH_QWEN_VL_PARSER 必须带提示词; 模型用 qwen3-vl-plus(默认值 DEFAULT_QWEN_VL_MODEL)。本账号实测 qwen-vl-max / qwen-vl-plus 解析时报 Model not exist, qwen3-vl-max / qwen-vl-max-latest 报 InvalidModelName。
+
+
+## execute_pwsh 工具缺陷(实测)
+
+- 耗时超过约十几秒的命令有时提前返回空输出且退出码 0，子进程可能被中断。改用 Start-Process -RedirectStandardOutput/Error 写日志，再单独轮询读取；重跑写操作前先只读确认服务端状态。
+- 该终端里 CLI 的 isTTY 为 true 会弹交互提示。要非交互执行: 用 spawnSync 且 stdio 第一项设 'ignore'。
