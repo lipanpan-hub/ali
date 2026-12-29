@@ -296,6 +296,33 @@ ali bailian category list
 ali bailian file list
 ali bailian file add ./docs/a.pdf --parser AUTO_SELECT
 ali bailian file del file_xxx
+
+# 知识库修改与监控
+ali bailian kb update <indexId> -n 新名称 --min-score 0.2
+ali bailian kb monitor <indexId> --hours 168
+
+# 知识库切片: 查看 / 添加 / 修改或停用 / 删除 (删除不可恢复)
+ali bailian kb chunks <indexId> -d file_xxx -p 1
+ali bailian kb chunk-add <indexId> -d file_xxx --content "至少 10 个字符的切片内容"
+ali bailian kb chunk-update <indexId> <chunkId> --no-enabled
+ali bailian kb chunk-del <indexId> -c <chunkId>
+
+# 类目与数据集 (含文件或子类目的类目、含非默认类目的数据集无法删除)
+ali bailian category add 产品介绍 -d 产品资料库
+ali bailian category del cate_xxx
+ali bailian dataset add 产品资料库 --desc 产品文档
+ali bailian dataset update 产品资料库 -n 产品文档库
+ali bailian dataset del 产品文档库
+
+# 文件详情 / 标签 (覆盖写入) / 从 OSS 导入 (需先在控制台授权)
+ali bailian file info file_xxx
+ali bailian file tag file_xxx -t 产品,手册
+ali bailian file import-oss docs/a.pdf -b my-bucket --oss-region cn-beijing -c cate_xxx
+
+# 解析器: 查可用值 / 查看类目设置 / 修改类目设置
+ali bailian parser list pdf
+ali bailian parser get cate_xxx
+ali bailian parser set cate_xxx -t pdf --parser DOCMIND_LLM_VERSION
 ```
 
 # 命令简写
@@ -313,7 +340,11 @@ ali bailian file del file_xxx
 - `ali twu ta` = `ali twu task add`
 - `ali twu pl` / `pa` / `pg` / `pu` / `pd` = `phrase list` / `add` / `get` / `update` / `del`
 - `ali bl ls` / `add` / `rm` / `sub` / `ad` / `j` / `q` / `ld` / `rd` = `ali bailian kb list` / `create` / `del` / `submit` / `add-docs` / `job` / `retrieve` / `docs` / `doc-del`
-- `ali blf ls` / `up` / `rm` = `ali bailian file list` / `add` / `del`
+- `ali bl up` / `mon` / `lc` / `ac` / `uc` / `rc` = `ali bailian kb update` / `monitor` / `chunks` / `chunk-add` / `chunk-update` / `chunk-del`
+- `ali blf ls` / `up` / `rm` / `info` / `tag` / `oss` = `ali bailian file list` / `add` / `del` / `info` / `tag` / `import-oss`
+- `ali blc ls` / `add` / `rm` = `ali bailian category list` / `add` / `del`
+- `ali bld add` / `up` / `rm` = `ali bailian dataset add` / `update` / `del`
+- `ali blp ls` / `get` / `set` = `ali bailian parser list` / `get` / `set`
 - `ali blc ls` = `ali bailian category list`
 
 # Shell 自动补全

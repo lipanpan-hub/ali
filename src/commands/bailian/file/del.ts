@@ -2,8 +2,6 @@ import {Args, Flags} from '@oclif/core'
 
 import {BailianManager} from '../../../lib/bailian/bailian.js'
 import {BailianCommand, yesFlag} from '../../../lib/bailian/command.js'
-import {BailianError} from '../../../lib/bailian/errors.js'
-import {isInteractive} from '../../../lib/bailian/interactive.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
 
 export default class BailianFileDel extends BailianCommand {
@@ -29,28 +27,16 @@ export default class BailianFileDel extends BailianCommand {
 
     const workspaceId = await resolveWorkspaceId(flags['workspace-id'])
     const manager = new BailianManager()
-    const file = await this.resolveFile(manager, workspaceId, args.fileId, flags['category-id'])
+    const file = await this.resolveFile(manager, workspaceId, {
+      action: '删除',
+      categoryId: flags['category-id'],
+      fileId: args.fileId,
+    })
 
     const displayName = file.name ? `${file.name} (${file.id})` : file.id
     const isConfirmed = await this.confirmDanger(`确认要从数据中心删除文件 ${displayName} 吗? 此操作不可恢复。`, flags.yes)
     if (!isConfirmed) return
 
     await manager.deleteFile(workspaceId, file.id)
-  }
-
-  private async resolveFile(
-    manager: BailianManager,
-    workspaceId: string,
-    fileIdArg: string | undefined,
-    categoryIdArg: string | undefined,
-  ): Promise<{id: string; name?: string}> {
-    const fileId = fileIdArg?.trim()
-    if (fileId) return {id: fileId}
-    if (!isInteractive()) throw new BailianError('非交互环境下请通过参数指定文件 ID')
-
-    const categoryId = await this.resolveCategory(manager, workspaceId, categoryIdArg, '请选择要删除文件所在的数据中心类目:')
-    const selected = await manager.selectFile(workspaceId, categoryId, '搜索并选择要删除的文件')
-    if (!selected.fileId) throw new BailianError('所选文件缺少 ID')
-    return {id: selected.fileId, name: selected.fileName}
   }
 }

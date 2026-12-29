@@ -13,15 +13,24 @@ export class DatasetNameStore {
   add(datasetName: string): void {
     const savedNames = this.list()
     if (savedNames.includes(datasetName)) return
-
-    const namesByWorkspace = this.configManager.getCurrentProfile()?.bailian_dataset_names
-    this.configManager.updateCurrentProfile({
-      // eslint-disable-next-line camelcase
-      bailian_dataset_names: {...namesByWorkspace, [this.workspaceId]: [...savedNames, datasetName]},
-    })
+    this.save([...savedNames, datasetName])
   }
 
   list(): string[] {
     return this.configManager.getCurrentProfile()?.bailian_dataset_names?.[this.workspaceId] ?? []
+  }
+
+  remove(datasetName: string): void {
+    const savedNames = this.list()
+    if (!savedNames.includes(datasetName)) return
+    this.save(savedNames.filter((savedName) => savedName !== datasetName))
+  }
+
+  private save(datasetNames: string[]): void {
+    const namesByWorkspace = this.configManager.getCurrentProfile()?.bailian_dataset_names
+    this.configManager.updateCurrentProfile({
+      // eslint-disable-next-line camelcase
+      bailian_dataset_names: {...namesByWorkspace, [this.workspaceId]: datasetNames},
+    })
   }
 }

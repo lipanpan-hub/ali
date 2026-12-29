@@ -96,7 +96,13 @@
         "description": "管理百炼数据中心文件"
       },
       "bailian category": {
-        "description": "查询百炼数据中心类目"
+        "description": "管理百炼数据中心类目"
+      },
+      "bailian dataset": {
+        "description": "管理百炼数据集"
+      },
+      "bailian parser": {
+        "description": "管理百炼文件解析器"
       },
       "bill": {
         "description": "查询和分析阿里云账单"

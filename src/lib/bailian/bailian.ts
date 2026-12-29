@@ -5,8 +5,8 @@ import {basename} from 'node:path'
 import Table from 'cli-table3'
 import Fuse from 'fuse.js'
 
-import {createBailianClient} from '../client/client.js'
 import {getBailianSdk} from '../client/sdk.js'
+import {BailianApi, type BodyBase, MAX_LIST_PAGES} from './api.js'
 import {CategoryPicker} from './category-picker.js'
 import {BailianError} from './errors.js'
 import {isInteractive, pickLocalFiles, resolveParserOptions} from './interactive.js'
@@ -20,7 +20,8 @@ const FILE_PARSE_INTERVAL_MS = 3000
 const INDEX_JOB_INTERVAL_MS = 5000
 const MAX_FILE_PARSE_ATTEMPTS = 200
 const MAX_INDEX_JOB_ATTEMPTS = 120
-const MAX_LIST_PAGES = 100
+// AddFilesFromAuthorizedOss 单次最多导入 10 个文件
+const MAX_OSS_IMPORT_BATCH_SIZE = 10
 
 export interface BailianCategory {
   categoryId?: string
@@ -41,8 +42,14 @@ export interface BailianFile {
   status?: string
 }
 
-export interface BailianFileDetail {
-  parseErrorMessage?: string
+export interface BailianFileDetail extends BailianFile {
+  tags?: string[]
+}
+
+export interface BailianOssImportResult {
+  fileId?: string
+  msg?: string
+  ossKey?: string
   status?: string
 }
 
@@ -89,6 +96,32 @@ export interface BailianRetrieveNode {
   metadata?: unknown
   score?: number
   text?: string
+}
+
+export interface AddCategoryOptions {
+  categoryName: string
+  connectorId?: string
+  parentCategoryId?: string
+}
+
+export interface OssImportOptions {
+  bucketName: string
+  categoryId?: string
+  isOverwrite?: boolean
+  ossKeys: string[]
+  ossRegionId: string
+  parser?: string
+  parserModel?: string
+  parserPrompt?: string
+  tags?: string[]
+}
+
+export interface UpdateIndexOptions {
+  denseSimilarityTopK?: number
+  description?: string
+  name?: string
+  rerankMinScore?: number
+  sparseSimilarityTopK?: number
 }
 
 export interface CreateIndexOptions {
@@ -148,17 +181,34 @@ export interface UploadedFileInfo {
   status?: string
 }
 
-// 百炼 OpenAPI 通用响应外层
-interface BodyBase {
-  code?: string
-  message?: string
-  requestId?: string
-  status?: string
-  success?: boolean | string
-}
-
 interface AddFileBody extends BodyBase {
   data?: {fileId?: string; parser?: string}
+}
+
+interface AddCategoryBody extends BodyBase {
+  data?: {categoryId?: string}
+}
+
+interface ImportOssBody extends BodyBase {
+  data?: {addFileResultList?: BailianOssImportResult[]}
+}
+
+interface IndexMonitorBody extends BodyBase {
+  data?: {
+    qpsMonitorData?: {
+      avgQpsOfActiveSeconds?: number
+      monitorData?: Array<{
+        failData?: {totalRequests?: number}
+        limitData?: {totalRequests?: number}
+        peakQpsInWindowRange?: number
+        totalRequests?: number
+        windowRange?: number
+      }>
+      peakQps?: number
+      totalRequests?: number
+    }
+    storageMonitorData?: {indexStorageLimit?: number; indexStorageUsage?: number}
+  }
 }
 
 interface CreateIndexBody extends BodyBase {
@@ -208,13 +258,6 @@ interface RetrieveBody extends BodyBase {
   data?: {nodes?: BailianRetrieveNode[]}
 }
 
-// SDK 抛出的异常结构
-interface SdkError {
-  code?: string
-  data?: {Recommend?: string}
-  message?: string
-}
-
 interface SubmitJobBody extends BodyBase {
   data?: {id?: string; indexId?: string}
 }
@@ -231,10 +274,10 @@ function sleep(ms: number): Promise<void> {
   })
 }
 
-function splitIds(ids?: string[]): string[] {
-  return (ids ?? [])
-    .flatMap((id) => id.split(','))
-    .map((id) => id.trim())
+export function splitCommaValues(values?: string[]): string[] {
+  return (values ?? [])
+    .flatMap((value) => value.split(','))
+    .map((value) => value.trim())
     .filter(Boolean)
 }
 
@@ -272,9 +315,9 @@ export async function resolveDataSource(
   workspaceId: string,
   input: DataSourceInput,
 ): Promise<ResolvedDataSource> {
-  let filePaths = splitIds(input.filePaths)
-  let documentIds = splitIds(input.documentIds)
-  let categoryIds = splitIds(input.categoryIds)
+  let filePaths = splitCommaValues(input.filePaths)
+  let documentIds = splitCommaValues(input.documentIds)
+  let categoryIds = splitCommaValues(input.categoryIds)
   const interactive = isInteractive()
   let {categoryId} = input
 
@@ -359,36 +402,7 @@ export async function resolveDataSource(
   throw new BailianError('未指定任何数据来源')
 }
 
-export class BailianManager {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private client: any
-
-  constructor() {
-    const connection = createBailianClient()
-    if (!connection) throw new BailianError('无法创建百炼客户端')
-    this.client = connection.client
-  }
-
-  // #region 通用请求包装
-  private async call<T extends BodyBase>(action: string, request: () => Promise<{body?: unknown}>): Promise<T> {
-    let response: {body?: unknown}
-    try {
-      response = await request()
-    } catch (error) {
-      const {code, data, message} = error as SdkError
-      throw BailianError.fromApiFailure(action, {code, message, recommend: data?.Recommend})
-    }
-
-    const body = response.body as T | undefined
-    if (!body) throw BailianError.fromApiFailure(action, {message: '接口返回为空'})
-
-    // 无权限等失败响应的 HTTP 状态是 200 且可能不带 success 字段, 需同时检查 body.status
-    const isFailed = (String(body.success) === 'false') || (Number(body.status) >= 400)
-    if (isFailed) throw BailianError.fromApiFailure(action, body)
-    return body
-  }
-  // #endregion
-
+export class BailianManager extends BailianApi {
   // #region 知识库列表
   async getIndices(
     workspaceId: string,
@@ -498,6 +512,50 @@ export class BailianManager {
     const {DeleteIndexRequest} = getBailianSdk()
     await this.call<BodyBase>('删除知识库', () => this.client.deleteIndex(workspaceId, new DeleteIndexRequest({indexId})))
     console.log(`知识库已删除: ${indexId}`)
+  }
+
+  async updateIndex(workspaceId: string, indexId: string, changes: UpdateIndexOptions): Promise<void> {
+    const {UpdateIndexRequest} = getBailianSdk()
+    const request = new UpdateIndexRequest({
+      denseSimilarityTopK: changes.denseSimilarityTopK,
+      description: changes.description,
+      id: indexId,
+      name: changes.name,
+      rerankMinScore: changes.rerankMinScore?.toString(),
+      sparseSimilarityTopK: changes.sparseSimilarityTopK,
+    })
+    await this.call<BodyBase>('修改知识库', () => this.client.updateIndex(workspaceId, request))
+  }
+
+  async showIndexMonitor(workspaceId: string, indexId: string, hours: number): Promise<void> {
+    const {GetIndexMonitorRequest} = getBailianSdk()
+    const endTimestamp = Math.floor(Date.now() / 1000)
+    const startTimestamp = endTimestamp - (hours * 60 * 60)
+    const request = new GetIndexMonitorRequest({endTimestamp, indexId, startTimestamp})
+    const body = await this.call<IndexMonitorBody>('查询知识库监控', () =>
+      this.client.getIndexMonitor(workspaceId, request),
+    )
+
+    const storage = body.data?.storageMonitorData
+    const qps = body.data?.qpsMonitorData
+    console.log(`存储用量: ${storage?.indexStorageUsage ?? '-'} / ${storage?.indexStorageLimit ?? '-'}`)
+    console.log(`最近 ${hours} 小时检索: 请求总数 ${qps?.totalRequests ?? '-'}, 峰值 QPS ${qps?.peakQps ?? '-'}`)
+
+    // 大部分时间窗口没有请求, 只列出有请求的窗口
+    const activeWindows = (qps?.monitorData ?? []).filter((item) => (item.totalRequests ?? 0) > 0)
+    if (activeWindows.length === 0) return
+    const table = new Table({head: ['时间窗口开始', '请求数', '限流', '失败', '峰值 QPS']})
+    for (const item of activeWindows) {
+      table.push([
+        formatTimestamp((item.windowRange ?? 0) * 1000),
+        item.totalRequests ?? '-',
+        item.limitData?.totalRequests ?? '-',
+        item.failData?.totalRequests ?? '-',
+        item.peakQpsInWindowRange ?? '-',
+      ])
+    }
+
+    console.log(table.toString())
   }
 
   async retrieve(workspaceId: string, indexId: string, options: RetrieveOptions): Promise<BailianRetrieveNode[]> {
@@ -741,6 +799,22 @@ export class BailianManager {
     return categories
   }
 
+  async addCategory(workspaceId: string, options: AddCategoryOptions): Promise<string> {
+    const {AddCategoryRequest} = getBailianSdk()
+    const request = new AddCategoryRequest({...options, categoryType: 'UNSTRUCTURED'})
+    const body = await this.call<AddCategoryBody>('新建类目', () => this.client.addCategory(workspaceId, request))
+    const categoryId = body.data?.categoryId
+    if (!categoryId) throw new BailianError('新建类目失败: 接口未返回类目 ID')
+    return categoryId
+  }
+
+  async deleteCategory(workspaceId: string, categoryId: string): Promise<void> {
+    const {DeleteCategoryRequest} = getBailianSdk()
+    await this.call<BodyBase>('删除类目', () =>
+      this.client.deleteCategory(categoryId, workspaceId, new DeleteCategoryRequest({})),
+    )
+  }
+
   async listCategories(workspaceId: string, options: {categoryName?: string; datasetName: string}): Promise<void> {
     const {categoryName, datasetName} = options
     const connectorId = await this.getConnectorId(workspaceId, datasetName)
@@ -861,6 +935,72 @@ export class BailianManager {
       this.client.describeFile(workspaceId, fileId, new DescribeFileRequest({})),
     )
     return body.data ?? {}
+  }
+
+  async showFile(workspaceId: string, fileId: string): Promise<void> {
+    const file = await this.describeFile(workspaceId, fileId)
+    const rows: Array<[string, string]> = [
+      ['文件 ID', file.fileId ?? fileId],
+      ['名称', file.fileName ?? '-'],
+      ['类型', file.fileType ?? '-'],
+      ['状态', file.status ?? '-'],
+      ['解析器', file.parser ?? '-'],
+      ['大小', formatSize(file.sizeInBytes)],
+      ['类目 ID', file.categoryId ?? '-'],
+      ['标签', file.tags?.join(', ') || '-'],
+      ['创建时间', file.createTime ?? '-'],
+    ]
+    if (file.parseErrorMessage) rows.push(['解析错误', file.parseErrorMessage])
+    for (const [label, value] of rows) console.log(`${label}: ${value}`)
+  }
+
+  // 接口语义是覆盖写入, 且不接受空列表
+  async updateFileTag(workspaceId: string, fileId: string, tags: string[]): Promise<void> {
+    const {UpdateFileTagRequest} = getBailianSdk()
+    await this.call<BodyBase>('设置文件标签', () =>
+      this.client.updateFileTag(workspaceId, fileId, new UpdateFileTagRequest({tags})),
+    )
+  }
+
+  async importOssFiles(workspaceId: string, options: OssImportOptions): Promise<BailianOssImportResult[]> {
+    const sdk = getBailianSdk()
+    const categoryId = await this.resolveCategoryId(workspaceId, options.categoryId)
+    const parser = options.parser ?? DEFAULT_PARSER
+    const parserConfig =
+      parser === QWEN_VL_PARSER
+        ? new sdk.AddFilesFromAuthorizedOssRequestFileDetailsParserConfig({
+            modelName: options.parserModel ?? DEFAULT_QWEN_VL_MODEL,
+            modelPrompt: options.parserPrompt,
+          })
+        : undefined
+    const fileDetails = options.ossKeys.map(
+      (ossKey) =>
+        new sdk.AddFilesFromAuthorizedOssRequestFileDetails({
+          fileName: basename(ossKey),
+          ossKey,
+          parser,
+          parserConfig,
+        }),
+    )
+
+    const results: BailianOssImportResult[] = []
+    for (let start = 0; start < fileDetails.length; start += MAX_OSS_IMPORT_BATCH_SIZE) {
+      const request = new sdk.AddFilesFromAuthorizedOssRequest({
+        categoryId,
+        categoryType: 'UNSTRUCTURED',
+        fileDetails: fileDetails.slice(start, start + MAX_OSS_IMPORT_BATCH_SIZE),
+        ossBucketName: options.bucketName,
+        ossRegionId: options.ossRegionId,
+        overWriteFileByOssKey: options.isOverwrite,
+        tags: options.tags,
+      })
+      const body = await this.call<ImportOssBody>('从 OSS 导入文件', () =>
+        this.client.addFilesFromAuthorizedOss(workspaceId, request),
+      )
+      results.push(...(body.data?.addFileResultList ?? []))
+    }
+
+    return results
   }
 
   async waitFileParse(workspaceId: string, fileId: string, fileName?: string): Promise<BailianFileDetail> {
