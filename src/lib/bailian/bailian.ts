@@ -8,6 +8,7 @@ import Fuse from 'fuse.js'
 import {createBailianClient} from '../client/client.js'
 import {getBailianSdk} from '../client/sdk.js'
 import {BailianError} from './errors.js'
+import {isInteractive, pickLocalFiles, resolveParserOptions} from './interactive.js'
 
 // 默认类目的别名, 调接口前需换成真实类目 ID
 const DEFAULT_CATEGORY_ALIAS = 'default'
@@ -274,10 +275,11 @@ export async function resolveDataSource(
   let filePaths = splitIds(input.filePaths)
   let documentIds = splitIds(input.documentIds)
   let categoryIds = splitIds(input.categoryIds)
-  const {categoryId} = input
+  const interactive = isInteractive()
+  let {categoryId} = input
 
   if (filePaths.length === 0 && documentIds.length === 0 && categoryIds.length === 0) {
-    if (!process.stdin.isTTY) throw new BailianError('请通过 --file、--document-ids 或 --category-ids 指定数据来源')
+    if (!interactive) throw new BailianError('请通过 --file、--document-ids 或 --category-ids 指定数据来源')
 
     const inquirer = await getInquirer()
     const source = await inquirer.select({
@@ -290,29 +292,35 @@ export async function resolveDataSource(
     })
 
     if (source === 'file') {
-      const raw = await inquirer.input({
-        message: '请输入本地文件路径 (多个路径用英文逗号分隔):',
-        validate: (value) => value.trim().length > 0 || '文件路径不能为空',
-      })
-      filePaths = splitIds([raw])
+      filePaths = await pickLocalFiles('请选择要上传到知识库的本地文件')
     } else if (source === 'doc') {
-      const files = await manager.getFiles(workspaceId, {categoryId})
+      // 未指定上传类目时, 先交互式选择要浏览的数据中心类目
+      const browseCategory = categoryId
+        ? {categoryId}
+        : await manager.selectCategory(workspaceId, '请选择要浏览的数据中心类目:')
+      const browseCategoryId = browseCategory.categoryId
+      const files = await manager.getFiles(workspaceId, {categoryId: browseCategoryId})
       const selectable = files.filter((file) => file.status === 'PARSE_SUCCESS')
       if (selectable.length === 0) {
-        throw new BailianError(`${describeCategory(categoryId)}下没有已解析成功的数据文件, 可先执行 ali bailian file add 上传文件`)
+        throw new BailianError(
+          `${describeCategory(browseCategoryId)}下没有已解析成功的数据文件, 可先执行 ali bailian file add 上传文件`,
+        )
       }
 
       documentIds = await inquirer.checkbox({
         choices: selectable.map((file) => ({
-          name: `${file.fileName ?? '-'} [${file.fileId ?? '-'}]`,
+          name: `${file.fileName ?? '-'} [${file.status ?? '-'}] ${file.fileId ?? ''}`,
           value: file.fileId ?? '',
         })),
         message: '请选择要导入知识库的文件 (空格勾选, 回车确认):',
+        pageSize: 15,
         required: true,
       })
+      if (documentIds.length === 0) throw new BailianError('未选择任何文件')
     } else {
-      const raw = await inquirer.input({default: DEFAULT_CATEGORY_ALIAS, message: '请输入类目 ID:'})
-      categoryIds = splitIds([raw])
+      const category = await manager.selectCategory(workspaceId, '请选择要导入的数据中心类目:')
+      if (!category.categoryId) throw new BailianError('所选类目缺少 ID')
+      categoryIds = [category.categoryId]
     }
   }
 
@@ -321,8 +329,13 @@ export async function resolveDataSource(
   }
 
   if (filePaths.length > 0) {
+    const {parser, parserModel, parserPrompt} = await resolveParserOptions(input)
+    if (interactive && !categoryId) {
+      const category = await manager.selectCategory(workspaceId, '请选择上传文件归属的数据中心类目:')
+      categoryId = category.categoryId
+    }
+
     const uploadedIds: string[] = []
-    const {parser, parserModel, parserPrompt} = input
     for (const filePath of filePaths) {
       try {
         const uploaded = await manager.uploadFile(workspaceId, filePath, {categoryId, parser, parserModel, parserPrompt})
@@ -452,6 +465,29 @@ export class BailianManager {
           description: `id: ${index.id ?? '-'} | ${index.structureType ?? '-'} | ${index.embeddingModelName ?? '-'}`,
           name: index.name ?? index.id ?? '-',
           value: index,
+        }))
+      },
+    })
+  }
+  // #endregion
+
+  // #region 数据中心类目选择
+  async selectCategory(workspaceId: string, message = '搜索并选择数据中心类目'): Promise<BailianCategory> {
+    const categories = await this.getCategories(workspaceId)
+    if (categories.length === 0) throw new BailianError('当前业务空间没有数据中心类目')
+
+    // 默认类目排在最前, 直接回车即可选中
+    const sorted = [...categories].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)))
+    const fuse = new Fuse(sorted, {keys: ['categoryName', 'categoryId'], threshold: 0.4})
+    const inquirer = await getInquirer()
+    return inquirer.search<BailianCategory>({
+      message,
+      source: (term) => {
+        const results = term ? fuse.search(term).map((r) => r.item) : sorted
+        return results.map((category) => ({
+          description: `id: ${category.categoryId ?? '-'}${category.parentCategoryId ? ` | 父类目: ${category.parentCategoryId}` : ''}`,
+          name: `${category.categoryName ?? category.categoryId ?? '-'}${category.isDefault ? ' (默认类目)' : ''}`,
+          value: category,
         }))
       },
     })

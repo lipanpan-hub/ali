@@ -4,7 +4,13 @@ import {Args, Flags} from '@oclif/core'
 import {BailianManager} from '../../../lib/bailian/bailian.js'
 import {BailianCommand, yesFlag} from '../../../lib/bailian/command.js'
 import {BailianError} from '../../../lib/bailian/errors.js'
+import {isInteractive} from '../../../lib/bailian/interactive.js'
 import {resolveWorkspaceId, workspaceIdFlag} from '../../../lib/bailian/workspace.js'
+
+interface SelectedDocument {
+  id: string
+  name?: string
+}
 
 export default class BailianKbDocDel extends BailianCommand {
   static aliases = ['bl:rd']
@@ -35,23 +41,24 @@ export default class BailianKbDocDel extends BailianCommand {
     const manager = new BailianManager()
     const {id: indexId} = await this.resolveIndex(manager, workspaceId, args.indexId, '搜索并选择知识库')
 
-    // #region 确定要删除的文档 ID
-    const docIds = (flags['doc-ids'] ?? [])
+    // #region 确定要删除的文档
+    const flagIds = (flags['doc-ids'] ?? [])
       .flatMap((id) => id.split(','))
       .map((id) => id.trim())
       .filter(Boolean)
 
-    if (docIds.length === 0) {
-      const selectedIds = await this.selectDocumentIds(manager, workspaceId, indexId)
-      docIds.push(...selectedIds)
-    }
+    const documents: SelectedDocument[] = flagIds.length > 0
+      ? flagIds.map((id) => ({id}))
+      : await this.selectDocuments(manager, workspaceId, indexId)
+    const docIds = documents.map((doc) => doc.id)
 
     if (docIds.length === 0) return
     // #endregion
 
     // #region 确认并删除
+    const documentLines = documents.map((doc) => (doc.name ? `${doc.name} (${doc.id})` : doc.id)).join('\n')
     const isConfirmed = await this.confirmDanger(
-      `确认要从知识库 ${indexId} 删除以下 ${docIds.length} 个文档吗? 此操作不可恢复。\n${docIds.join('\n')}`,
+      `确认要从知识库 ${indexId} 删除以下 ${docIds.length} 个文档吗? 此操作不可恢复。\n${documentLines}`,
       flags.yes,
     )
     if (!isConfirmed) return
@@ -68,8 +75,8 @@ export default class BailianKbDocDel extends BailianCommand {
     // #endregion
   }
 
-  private async selectDocumentIds(manager: BailianManager, workspaceId: string, indexId: string): Promise<string[]> {
-    if (!process.stdin.isTTY) throw new BailianError('非交互环境下请通过 --doc-ids 指定要删除的文档 ID')
+  private async selectDocuments(manager: BailianManager, workspaceId: string, indexId: string): Promise<SelectedDocument[]> {
+    if (!isInteractive()) throw new BailianError('非交互环境下请通过 --doc-ids 指定要删除的文档 ID')
 
     const documents = await manager.getIndexDocuments(workspaceId, indexId)
     const deletable = documents.filter((doc) => (doc.status === 'FINISH') || (doc.status === 'INSERT_ERROR'))
@@ -78,13 +85,20 @@ export default class BailianKbDocDel extends BailianCommand {
       return []
     }
 
-    return inquirer.checkbox({
+    const selectedIds = await inquirer.checkbox({
       choices: deletable.map((doc) => ({
         name: `${doc.name ?? '-'} [${doc.status ?? '-'}] ${doc.id ?? ''}`,
         value: doc.id ?? '',
       })),
       message: '选择要删除的文档 (空格勾选, 回车确认):',
+      pageSize: 15,
       required: true,
     })
+    return selectedIds
+      .filter(Boolean)
+      .map((id) => {
+        const found = deletable.find((doc) => doc.id === id)
+        return {id, name: found?.name}
+      })
   }
 }

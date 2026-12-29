@@ -118,6 +118,7 @@ profiles:
 - `tingwu_app_keys`:通义听悟的项目 AppKey 列表,`ali twu task add` 未传 `-k` 时从这里交互式选择
 - `oss_bkt_binding`:本地目录与存储桶的绑定关系,由 `ali bkt binding add` 写入
 - `bailian_dataset_names`:`bailian category list` 查询成功过的数据集名称(按业务空间 ID 分组,自动维护)
+- `bailian_index_jobs`:提交过的索引任务 ID(按业务空间与知识库 ID 分组,自动维护),`bailian kb job` 未指定任务 ID 时从这里选择
 - `bailian_workspace_id`:百炼业务空间 ID(可选),百炼命令未传 `-w` 且未设置环境变量 `BAILIAN_WORKSPACE_ID` 时读取;首次交互输入后会询问是否保存到当前配置
 
 ### 多配置切换
@@ -259,6 +260,8 @@ ali twu phrase del <phraseId>            # 删除
 ### 百炼知识库 (Bailian)
 
 百炼业务空间 ID 可通过 `-w <workspace-id>`、环境变量 `BAILIAN_WORKSPACE_ID` 或配置文件 `bailian_workspace_id` 提供,都未提供时会交互式询问。
+
+交互模式下未指定的参数都会逐步引导选择或输入: 知识库/文件/类目模糊搜索选择、本地文件勾选(可切换手动输入路径)、解析器与 Qwen VL 模型/提示词、知识库向量/排序模型与分段参数、检索参数以及最近提交的任务 ID。
 
 ```bash
 # 列举知识库 / 查看知识库中的文档

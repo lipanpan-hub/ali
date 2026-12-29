@@ -3,6 +3,7 @@
 
 管理百炼知识库与数据文件
 
+* [`ali bailian category list`](#ali-bailian-category-list)
 * [`ali bailian file add [PATHS]`](#ali-bailian-file-add-paths)
 * [`ali bailian file del [FILEID]`](#ali-bailian-file-del-fileid)
 * [`ali bailian file list`](#ali-bailian-file-list)
@@ -16,6 +17,35 @@
 * [`ali bailian kb retrieve [INDEXID]`](#ali-bailian-kb-retrieve-indexid)
 * [`ali bailian kb submit [INDEXID]`](#ali-bailian-kb-submit-indexid)
 
+## `ali bailian category list`
+
+列出百炼指定数据集下的类目及类目 ID (查询过的数据集名称会保存到配置)
+
+```
+USAGE
+  $ ali bailian category list [-d <value>] [-n <value>] [-w <value>]
+
+FLAGS
+  -d, --dataset=<value>       数据集名称 (精确匹配, 不提供则从查询过的名称中选择)
+  -n, --name=<value>          按类目名称筛选 (精确匹配)
+  -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
+
+DESCRIPTION
+  列出百炼指定数据集下的类目及类目 ID (查询过的数据集名称会保存到配置)
+
+ALIASES
+  $ ali blc ls
+
+EXAMPLES
+  $ ali bailian category list
+
+  $ ali bailian category list -d 产品资料库
+
+  $ ali bailian category list -d 产品资料库 -n 产品介绍
+```
+
+_See code: [src/commands/bailian/category/list.ts](https://github.com/lipanpan-hub/ali/blob/v0.0.13/src/commands/bailian/category/list.ts)_
+
 ## `ali bailian file add [PATHS]`
 
 上传本地文件到百炼数据中心 (默认等待解析完成, 输出文件 ID)
@@ -23,18 +53,21 @@
 ```
 USAGE
   $ ali bailian file add [PATHS] [-c <value>] [--no-wait] [--parser
-    AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|DOCMIND_LLM_VERSION_MEDIA] [-w <value>]
+    AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|DOCMIND_LLM_VERSION_MEDIA]
+    [--parser-model <value>] [--parser-prompt <value>] [-w <value>]
 
 ARGUMENTS
   [PATHS]  本地文件路径 (可提供多个)
 
 FLAGS
-  -c, --category-id=<value>   [default: default] 目标类目 ID (默认 default)
-  -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
-      --no-wait               上传后不等待文件解析完成
-      --parser=<option>       [default: AUTO_SELECT] 文件解析器
-                              <options: AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|DOCM
-                              IND_LLM_VERSION_MEDIA>
+  -c, --category-id=<value>    目标类目 ID (未指定时交互式选择, 非交互使用默认类目)
+  -w, --workspace-id=<value>   百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
+      --no-wait                上传后不等待文件解析完成 (未指定时交互式询问)
+      --parser=<option>        上传本地文件时使用的解析器 (未指定时交互式选择, 非交互默认 AUTO_SELECT)
+                               <options: AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|DOC
+                               MIND_LLM_VERSION_MEDIA>
+      --parser-model=<value>   Qwen VL 解析模型 (仅 DASH_QWEN_VL_PARSER 生效, 默认 qwen-vl-max)
+      --parser-prompt=<value>  Qwen VL 解析提示词 (仅 DASH_QWEN_VL_PARSER 生效)
 
 DESCRIPTION
   上传本地文件到百炼数据中心 (默认等待解析完成, 输出文件 ID)
@@ -46,6 +79,8 @@ EXAMPLES
   $ ali bailian file add ./docs/product.pdf
 
   $ ali bailian file add ./a.pdf ./b.docx -c cate_xxx
+
+  $ ali bailian file add ./scan.png --parser DASH_QWEN_VL_PARSER --parser-model qwen-vl-max
 ```
 
 _See code: [src/commands/bailian/file/add.ts](https://github.com/lipanpan-hub/ali/blob/v0.0.13/src/commands/bailian/file/add.ts)_
@@ -56,14 +91,15 @@ _See code: [src/commands/bailian/file/add.ts](https://github.com/lipanpan-hub/al
 
 ```
 USAGE
-  $ ali bailian file del [FILEID] [-c <value>] [-w <value>]
+  $ ali bailian file del [FILEID] [-c <value>] [-w <value>] [-y]
 
 ARGUMENTS
   [FILEID]  数据文件 ID (可选, 不提供则交互式选择)
 
 FLAGS
-  -c, --category-id=<value>   [default: default] 交互式选择文件时查询的类目 ID
+  -c, --category-id=<value>   交互式选择文件时查询的类目 ID (未指定时交互式选择类目)
   -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
+  -y, --yes                   跳过删除确认 (非交互环境下必须指定)
 
 DESCRIPTION
   从百炼数据中心删除文件 (已导入知识库的索引不会自动清除)
@@ -75,6 +111,8 @@ EXAMPLES
   $ ali bailian file del
 
   $ ali bailian file del file_xxx
+
+  $ ali bailian file del file_xxx --yes
 
   $ ali bailian file del -c cate_xxx
 ```
@@ -90,7 +128,7 @@ USAGE
   $ ali bailian file list [-c <value>] [-n <value>] [-w <value>]
 
 FLAGS
-  -c, --category-id=<value>   [default: default] 数据中心类目 ID (默认 default)
+  -c, --category-id=<value>   数据中心类目 ID (未指定时交互式选择, 非交互查询默认类目)
   -n, --name=<value>          按文件名筛选 (不含扩展名, 精确匹配)
   -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
 
@@ -115,8 +153,8 @@ _See code: [src/commands/bailian/file/list.ts](https://github.com/lipanpan-hub/a
 ```
 USAGE
   $ ali bailian kb add-docs [INDEXID] [--category-id <value>] [-c <value>...] [-d <value>...] [-f <value>...] [--no-wait]
-    [--parser AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|DOCMIND_LLM_VERSION_MEDIA] [-w
-    <value>]
+    [--parser AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|DOCMIND_LLM_VERSION_MEDIA]
+    [--parser-model <value>] [--parser-prompt <value>] [-w <value>]
 
 ARGUMENTS
   [INDEXID]  知识库 ID (可选, 不提供则交互式选择)
@@ -126,11 +164,13 @@ FLAGS
   -d, --document-ids=<value>...  使用数据中心已有文件 ID 作为数据源 (可多次指定)
   -f, --file=<value>...          上传本地文件 (可多次指定)
   -w, --workspace-id=<value>     百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
-      --category-id=<value>      [default: default] 上传本地文件时所属的数据中心类目 ID
-      --no-wait                  提交任务后不等待其完成
-      --parser=<option>          [default: AUTO_SELECT] 上传本地文件时使用的解析器
+      --category-id=<value>      上传本地文件时所属的数据中心类目 ID (未指定时交互式选择)
+      --no-wait                  提交任务后不等待其完成 (未指定时交互式询问)
+      --parser=<option>          上传本地文件时使用的解析器 (未指定时交互式选择, 非交互默认 AUTO_SELECT)
                                  <options: AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|D
                                  OCMIND_LLM_VERSION_MEDIA>
+      --parser-model=<value>     Qwen VL 解析模型 (仅 DASH_QWEN_VL_PARSER 生效, 默认 qwen-vl-max)
+      --parser-prompt=<value>    Qwen VL 解析提示词 (仅 DASH_QWEN_VL_PARSER 生效)
 
 DESCRIPTION
   向已有百炼知识库追加文档 (上传本地文件或指定已有文件/类目, 默认等待索引任务完成)
@@ -156,7 +196,8 @@ USAGE
     <value>...] [--embedding-model text-embedding-v4|text-embedding-v3] [-f <value>...] [-n <value>] [--no-submit]
     [--no-wait] [--overlap-size <value>] [--parser
     AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|DOCMIND_LLM_VERSION_MEDIA]
-    [--rerank-model qwen3-rerank|qwen3-rerank-hybrid|gte-rerank|gte-rerank-hybrid] [-w <value>]
+    [--parser-model <value>] [--parser-prompt <value>] [--rerank-model
+    qwen3-rerank|qwen3-rerank-hybrid|gte-rerank|gte-rerank-hybrid] [-w <value>]
 
 FLAGS
   -c, --category-ids=<value>...   使用数据中心类目 ID 作为数据源 (可多次指定)
@@ -164,18 +205,20 @@ FLAGS
   -f, --file=<value>...           上传本地文件作为数据源 (可多次指定)
   -n, --name=<value>              知识库名称 (1~20 个字符)
   -w, --workspace-id=<value>      百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
-      --category-id=<value>       [default: default] 上传本地文件时所属的数据中心类目 ID
+      --category-id=<value>       上传本地文件时所属的数据中心类目 ID (未指定时交互式选择)
       --chunk-size=<value>        分段长度 (1~6000)
-      --desc=<value>              知识库描述
-      --embedding-model=<option>  向量模型
+      --desc=<value>              知识库描述 (最多 200 个字符)
+      --embedding-model=<option>  向量模型 (未指定时交互式选择)
                                   <options: text-embedding-v4|text-embedding-v3>
-      --no-submit                 仅初始化知识库, 不提交索引构建任务
-      --no-wait                   提交索引任务后不等待其完成
-      --overlap-size=<value>      分段重叠长度 (0~1024)
-      --parser=<option>           [default: AUTO_SELECT] 上传本地文件时使用的解析器
+      --no-submit                 仅初始化知识库, 不提交索引构建任务 (未指定时交互式询问)
+      --no-wait                   提交索引任务后不等待其完成 (未指定时交互式询问)
+      --overlap-size=<value>      分段重叠长度 (0~1024, 需小于分段长度)
+      --parser=<option>           上传本地文件时使用的解析器 (未指定时交互式选择, 非交互默认 AUTO_SELECT)
                                   <options: AUTO_SELECT|DOCMIND|DOCMIND_DIGITAL|DOCMIND_LLM_VERSION|DASH_QWEN_VL_PARSER|
                                   DOCMIND_LLM_VERSION_MEDIA>
-      --rerank-model=<option>     排序模型
+      --parser-model=<value>      Qwen VL 解析模型 (仅 DASH_QWEN_VL_PARSER 生效, 默认 qwen-vl-max)
+      --parser-prompt=<value>     Qwen VL 解析提示词 (仅 DASH_QWEN_VL_PARSER 生效)
+      --rerank-model=<option>     排序模型 (未指定时交互式选择)
                                   <options: qwen3-rerank|qwen3-rerank-hybrid|gte-rerank|gte-rerank-hybrid>
 
 DESCRIPTION
@@ -202,13 +245,14 @@ _See code: [src/commands/bailian/kb/create.ts](https://github.com/lipanpan-hub/a
 
 ```
 USAGE
-  $ ali bailian kb del [INDEXID] [-w <value>]
+  $ ali bailian kb del [INDEXID] [-w <value>] [-y]
 
 ARGUMENTS
   [INDEXID]  知识库 ID (可选, 不提供则交互式选择)
 
 FLAGS
   -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
+  -y, --yes                   跳过删除确认 (非交互环境下必须指定)
 
 DESCRIPTION
   删除百炼知识库 (此操作不可恢复, 数据中心源文件不会被删除)
@@ -220,6 +264,8 @@ EXAMPLES
   $ ali bailian kb del
 
   $ ali bailian kb del jkurxhxxxx
+
+  $ ali bailian kb del jkurxhxxxx --yes
 ```
 
 _See code: [src/commands/bailian/kb/del.ts](https://github.com/lipanpan-hub/ali/blob/v0.0.13/src/commands/bailian/kb/del.ts)_
@@ -230,14 +276,15 @@ _See code: [src/commands/bailian/kb/del.ts](https://github.com/lipanpan-hub/ali/
 
 ```
 USAGE
-  $ ali bailian kb doc-del [INDEXID] [-d <value>...] [-w <value>]
+  $ ali bailian kb doc-del [INDEXID] [-d <value>...] [-w <value>] [-y]
 
 ARGUMENTS
   [INDEXID]  知识库 ID (可选, 不提供则交互式选择)
 
 FLAGS
-  -d, --doc-ids=<value>...    要删除的文档 ID (可多次指定)
+  -d, --doc-ids=<value>...    要删除的文档 ID (可多次指定, 或用英文逗号分隔)
   -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
+  -y, --yes                   跳过删除确认 (非交互环境下必须指定)
 
 DESCRIPTION
   删除百炼知识库中的文档 (仅支持 FINISH 或 INSERT_ERROR 状态的文档, 此操作不可恢复)
@@ -249,6 +296,8 @@ EXAMPLES
   $ ali bailian kb doc-del
 
   $ ali bailian kb doc-del jkurxhxxxx -d file_xxx
+
+  $ ali bailian kb doc-del jkurxhxxxx -d file_xxx,file_yyy --yes
 ```
 
 _See code: [src/commands/bailian/kb/doc-del.ts](https://github.com/lipanpan-hub/ali/blob/v0.0.13/src/commands/bailian/kb/doc-del.ts)_
@@ -295,7 +344,7 @@ USAGE
 
 ARGUMENTS
   [INDEXID]  知识库 ID (可选, 不提供则交互式选择)
-  [JOBID]    索引任务 ID (可选, 不提供则交互式输入)
+  [JOBID]    索引任务 ID (可选, 不提供则从最近提交的任务中选择或输入)
 
 FLAGS
   -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
@@ -353,7 +402,7 @@ ARGUMENTS
   [INDEXID]  知识库 ID (可选, 不提供则交互式选择)
 
 FLAGS
-  -k, --top-k=<value>         [default: 5] 重排序后返回的切片数 (1~20)
+  -k, --top-k=<value>         重排序后返回的切片数 (1~20, 默认 5)
   -q, --query=<value>         检索文本
   -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
       --dense-top-k=<value>   向量检索 Top K (0~100, 默认 100)
@@ -371,7 +420,7 @@ EXAMPLES
 
   $ ali bailian kb retrieve jkurxhxxxx -q "如何重置密码"
 
-  $ ali bailian kb retrieve jkurxhxxxx -q "如何重置密码" -k 10 --min-score 0.3 --no-rerank
+  $ ali bailian kb retrieve jkurxhxxxx -q "如何重置密码" -k 10 --min-score 0.3
 ```
 
 _See code: [src/commands/bailian/kb/retrieve.ts](https://github.com/lipanpan-hub/ali/blob/v0.0.13/src/commands/bailian/kb/retrieve.ts)_
@@ -389,7 +438,7 @@ ARGUMENTS
 
 FLAGS
   -w, --workspace-id=<value>  百炼业务空间 ID (默认依次读取 --workspace-id、环境变量 BAILIAN_WORKSPACE_ID、配置文件)
-      --no-wait               提交任务后不等待其完成
+      --no-wait               提交任务后不等待其完成 (未指定时交互式询问)
 
 DESCRIPTION
   提交百炼知识库索引构建任务 (默认等待任务完成)
