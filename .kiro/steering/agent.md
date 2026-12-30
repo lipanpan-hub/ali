@@ -34,3 +34,12 @@
 
 - 耗时超过约十几秒的命令有时提前返回空输出且退出码 0，子进程可能被中断。改用 Start-Process -RedirectStandardOutput/Error 写日志，再单独轮询读取；重跑写操作前先只读确认服务端状态。
 - 该终端里 CLI 的 isTTY 为 true 会弹交互提示。要非交互执行: 用 spawnSync 且 stdio 第一项设 'ignore'。
+- Kiro 安全策略拦截过"读取 CLI 的 config.yml 并打印内容"的命令(实测 1 次, 即使过滤了密钥字段)。不要打印配置文件; 探测脚本只通过 ToolConfigManager 在进程内使用凭证。
+- testmp 脚本读配置前要先 ToolConfigManager.setConfigDir(process.env.LOCALAPPDATA + '/ali')。
+
+
+## @alicloud/market20151101(云市场)已踩过的坑
+
+- 当前默认档案是 RAM 子用户: 只有 describeProducts 实测成功; describeProduct 返回 Unauthorized, describeApiMetering 缺 acm:DescribeApiMetering, describeInstances 稳定 500(原因未查明)。`market info/usage/instance list` 的成功路径仅用桩数据验证过(testmp/smoke-market.mjs), 授权后需实测。
+- 业务失败多为 HTTP 200, 各接口结构不同, 见 src/lib/market 里的按字段判断。
+- 只做了查询类命令; createOrder / autoRenewInstance 涉及花钱, ISV 侧接口未做。
