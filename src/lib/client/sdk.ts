@@ -29,6 +29,10 @@ export function getEcsSdk(): typeof import('@alicloud/ecs20140526') {
   return require('@alicloud/ecs20140526')
 }
 
+export function getMarketSdk(): typeof import('@alicloud/market20151101') {
+  return require('@alicloud/market20151101')
+}
+
 // NLS SDK 未提供类型声明, 这里只声明实际用到的构造签名
 interface NlsFileTransClientCtor {
   new (options: {

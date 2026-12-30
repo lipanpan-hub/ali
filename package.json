@@ -11,6 +11,7 @@
     "@alicloud/bailian20231229": "^2.15.1",
     "@alicloud/bssopenapi20171214": "^4.1.1",
     "@alicloud/ecs20140526": "^7.7.5",
+    "@alicloud/market20151101": "^4.3.2",
     "@alicloud/nls-filetrans-2018-08-17": "^1.0.0",
     "@alicloud/openapi-core": "^1.0.7",
     "@alicloud/tea-util": "^1.4.11",
@@ -118,6 +119,12 @@
       },
       "img": {
         "description": "管理镜像"
+      },
+      "market": {
+        "description": "查询阿里云云市场商品、实例与订单"
+      },
+      "market instance": {
+        "description": "查询已购买的云市场实例"
       },
       "nls": {
         "description": "智能语音服务 (录音文件识别)"

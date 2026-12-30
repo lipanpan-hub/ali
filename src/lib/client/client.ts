@@ -1,5 +1,5 @@
 import {ToolConfigManager} from '../config/index.js'
-import {getBailianSdk, getBssSdk, getEcsSdk, getNlsSdk, getOpenApiCore, getTingwuSdk, getVpcSdk} from './sdk.js'
+import {getBailianSdk, getBssSdk, getEcsSdk, getMarketSdk, getNlsSdk, getOpenApiCore, getTingwuSdk, getVpcSdk} from './sdk.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SdkClient = any
@@ -79,6 +79,18 @@ export function createTingwuClient(): ClientWithRegion | null {
   // 通义听悟仅部署在华北2(北京), endpoint 与 regionId 固定, 不读取配置地域
   const config = new $OpenApiUtil.Config({...c.config, endpoint: 'tingwu.cn-beijing.aliyuncs.com', regionId: 'cn-beijing'})
   return {client: new TingwuClient(config), region: 'cn-beijing'}
+}
+
+export function createMarketClient(): ClientWithRegion | null {
+  const c = getConfig()
+  if (!c) return null
+
+  const {$OpenApiUtil} = getOpenApiCore()
+  const MarketClient = getMarketSdk().default
+  // 云市场为账号级中心化服务, 国内站与国际站使用不同的 endpoint
+  const endpoint = c.site === 'intl' ? 'market.ap-southeast-1.aliyuncs.com' : 'market.aliyuncs.com'
+  const config = new $OpenApiUtil.Config({...c.config, endpoint})
+  return {client: new MarketClient(config), region: c.region}
 }
 
 export function createNlsClient(): ClientWithRegion | null {
